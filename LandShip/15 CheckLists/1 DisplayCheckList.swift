@@ -54,17 +54,24 @@ struct DisplayCheckList: View {
 	@State private var checklistVehicleId: String = ""
 	@State private var headerBgColor: Color = .clear
 	@State private var headerFgColor: Color = .blue
+	@State private var headerFontSize: Double = 18
+	@State private var itemFontSize: Double = 11
+	@State private var itemBold: Bool = false
+	@State private var itemColor: Color = .black
+	@State private var subItemFontSize: Double = 10
+	@State private var subItemBold: Bool = false
+	@State private var subItemColor: Color = .black
+	@State private var reportWidthInches: Double = 8.5
+	@State private var showCompletionHistory: Bool = true
 
 	// MARK: - Delete confirmation
-	// (Rename-cascade confirmation for the checklist name lives in ChecklistEditorSheetView,
-	// which owns the Save button; see hasLinkedRecords/onSaveWithRename below.)
-	
 	@State private var showDeleteConfirmation: Bool = false
 	@State private var checklistToDelete: CheckList?
 	
 	// MARK: - Edit mode for reordering
 	
 	@State private var isEditMode: Bool = false
+	@State private var showingTips: Bool = false
 	
 	// MARK: - Category editing
 	
@@ -229,12 +236,19 @@ struct DisplayCheckList: View {
 				checklistVehicleId: $checklistVehicleId,
 				headerBgColor: $headerBgColor,
 				headerFgColor: $headerFgColor,
+				headerFontSize: $headerFontSize,
+				itemFontSize: $itemFontSize,
+				itemBold: $itemBold,
+				itemColor: $itemColor,
+				subItemFontSize: $subItemFontSize,
+				subItemBold: $subItemBold,
+				subItemColor: $subItemColor,
+				reportWidthInches: $reportWidthInches,
+				showCompletionHistory: $showCompletionHistory,
 				editingChecklist: editingChecklist,
 				trackVehicleSelected: trackVehicleSelected,
 				uniqueCategories: uniqueCategories(),
-				hasLinkedRecords: hasLinkedRecords,
-				onSave: { saveChecklist(updateLinkedItems: false) },
-				onSaveWithRename: { saveChecklist(updateLinkedItems: true) },
+				onSave: { saveChecklist() },
 				onCancel: { showChecklistEditor = false }
 			)
 		}
@@ -288,7 +302,7 @@ struct DisplayCheckList: View {
 			.safeAreaInset(edge: .top) {
 				VStack(spacing: 0) {
 					PageTitle_Col2_NoPhoto(label: "CHECKLIST")
-					tipsView
+					tipsHeader
 						.frame(maxWidth: .infinity, alignment: .leading)
 				}
 			}
@@ -472,6 +486,36 @@ struct DisplayCheckList: View {
 	
 	// MARK: - Tips View
 	
+	// Vehicle name stays visible; the how-to tips sit behind an info button (matches the
+	// checklist items screen) so they don't eat list space.
+	private var tipsHeader: some View {
+		HStack(spacing: 6) {
+			tipRowVehicle(icon: Vertical.current.assetIcon, text: "\(trackVehicleSelected)")
+			Spacer(minLength: 8)
+			Button {
+				showingTips = true
+			} label: {
+				Image(systemName: "info.circle.fill")
+					.font(.title3)
+					.foregroundStyle(.blue)
+			}
+			.buttonStyle(.plain)
+			.accessibilityLabel("Checklist tips")
+			.popover(isPresented: $showingTips) {
+				tipsView
+					.padding()
+					.frame(minWidth: 260, idealWidth: 300)
+					.fixedSize(horizontal: false, vertical: true)
+#if os(iOS)
+					// Keep it a small popover on iPhone instead of adapting to a full-screen sheet
+					.presentationCompactAdaptation(.popover)
+#endif
+			}
+		}
+		.padding(.horizontal, 12)
+		.padding(.vertical, 4)
+	}
+
 	private var tipsView: some View {
 		VStack(alignment: .leading, spacing: 1) {
 #if os(macOS)
@@ -481,7 +525,6 @@ struct DisplayCheckList: View {
 #endif
 			
 			tipRow(icon: "pencil", text: "Edit Mode icon above is used to reorder categories and checklists by dragging/dropping handles")
-			tipRowVehicle(icon: Vertical.current.assetIcon, text: "\(trackVehicleSelected)")
 		}
 		.padding(.horizontal, 2)
 //		.padding(.vertical, 1)
@@ -490,12 +533,13 @@ struct DisplayCheckList: View {
 	private func tipRow(icon: String, text: String) -> some View {
 		HStack(spacing: 2) {
 			Image(systemName: icon)
-				.foregroundStyle(.blue)
+				.foregroundStyle(.secondary)
 				.font(.caption2)
 				.frame(width: 14)
 			Text(text)
 				.font(.caption2)
-				.foregroundStyle(.blue)
+				.bold()
+				.foregroundStyle(.secondary)
 		}
 	}
 	private func tipRowVehicle(icon: String, text: String) -> some View {
@@ -665,6 +709,15 @@ struct DisplayCheckList: View {
 		checklistVehicleId = trackVehicleSelected
 		headerBgColor = .clear
 		headerFgColor = .blue
+		headerFontSize = 18
+		itemFontSize = 11
+		itemBold = false
+		itemColor = .black
+		subItemFontSize = 10
+		subItemBold = false
+		subItemColor = .black
+		reportWidthInches = 8.5
+		showCompletionHistory = true
 		showChecklistEditor = true
 	}
 
@@ -677,19 +730,18 @@ struct DisplayCheckList: View {
 		checklistVehicleId = checklist.vehicleId
 		headerBgColor = checklist.headerBgColorHex.isEmpty ? .clear : (Color(hex: checklist.headerBgColorHex) ?? .clear)
 		headerFgColor = checklist.headerFgColorHex.isEmpty ? .blue : (Color(hex: checklist.headerFgColorHex) ?? .blue)
+		headerFontSize = checklist.headerFontSize
+		itemFontSize = checklist.itemFontSize
+		itemBold = checklist.itemBold
+		itemColor = checklist.itemColorHex.isEmpty ? .black : (Color(hex: checklist.itemColorHex) ?? .black)
+		subItemFontSize = checklist.subItemFontSize
+		subItemBold = checklist.subItemBold
+		subItemColor = checklist.subItemColorHex.isEmpty ? .black : (Color(hex: checklist.subItemColorHex) ?? .black)
+		reportWidthInches = checklist.reportWidthInches
+		showCompletionHistory = checklist.showCompletionHistory
 		showChecklistEditor = true
 	}
 	
-	/// True if any `CheckListItem` references `name` by checklist name. Used to decide whether
-	/// the rename-cascade dialog is worth showing — a brand-new or never-referenced checklist has
-	/// nothing to break, so saving proceeds silently.
-	private func hasLinkedRecords(_ name: String) -> Bool {
-		guard !name.isEmpty else { return false }
-		var fd = FetchDescriptor<CheckListItem>(predicate: #Predicate<CheckListItem> { $0.checklistName == name })
-		fd.fetchLimit = 1
-		return ((try? modelContext.fetch(fd)) ?? []).isEmpty == false
-	}
-
 	/// Updates every `CheckListItem` that references this checklist by name (LandShip's
 	/// string-based linking convention — the same one used for vendor/part/item/system renames),
 	/// so existing links survive a checklist rename instead of silently orphaning.
@@ -704,7 +756,7 @@ struct DisplayCheckList: View {
 		}
 	}
 
-	private func saveChecklist(updateLinkedItems: Bool) {
+	private func saveChecklist() {
 		if let existing = editingChecklist {
 			// Capture the old name before changing it
 			let oldChecklistName = existing.checklistName
@@ -717,11 +769,20 @@ struct DisplayCheckList: View {
 			existing.vehicleId = checklistVehicleId.trimmingCharacters(in: .whitespacesAndNewlines)
 			existing.headerBgColorHex = headerBgColor.hexString()
 			existing.headerFgColorHex = headerFgColor.hexString()
+			existing.headerFontSize = headerFontSize
+			existing.itemFontSize = itemFontSize
+			existing.itemBold = itemBold
+			existing.itemColorHex = itemColor.hexString()
+			existing.subItemFontSize = subItemFontSize
+			existing.subItemBold = subItemBold
+			existing.subItemColorHex = subItemColor.hexString()
+			existing.reportWidthInches = reportWidthInches
+			existing.showCompletionHistory = showCompletionHistory
 			existing.updatedAt = Date()
 
-			// If the checklist name changed, update all associated CheckListItem records —
-			// but only when the user opted in via the rename-cascade dialog.
-			if updateLinkedItems, oldChecklistName != newChecklistName {
+			// If the checklist name changed, always carry the associated CheckListItem records over to the new name
+			// so they never detach.
+			if oldChecklistName != newChecklistName {
 				renameLinkedCheckListItems(from: oldChecklistName, to: newChecklistName)
 			}
 
@@ -750,7 +811,16 @@ struct DisplayCheckList: View {
 				completedAt: Date(),
 				checklistOrder: maxChecklistOrder + 1,
 				headerBgColorHex: headerBgColor.hexString(),
-				headerFgColorHex: headerFgColor.hexString()
+				headerFgColorHex: headerFgColor.hexString(),
+				headerFontSize: headerFontSize,
+				itemFontSize: itemFontSize,
+				itemBold: itemBold,
+				itemColorHex: itemColor.hexString(),
+				subItemFontSize: subItemFontSize,
+				subItemBold: subItemBold,
+				subItemColorHex: subItemColor.hexString(),
+				reportWidthInches: reportWidthInches,
+				showCompletionHistory: showCompletionHistory
 			)
 			
 			modelContext.insert(newRecord)
@@ -817,17 +887,20 @@ private struct ChecklistEditorSheetView: View {
 	@Binding var checklistVehicleId: String
 	@Binding var headerBgColor: Color
 	@Binding var headerFgColor: Color
+	@Binding var headerFontSize: Double
+	@Binding var itemFontSize: Double
+	@Binding var itemBold: Bool
+	@Binding var itemColor: Color
+	@Binding var subItemFontSize: Double
+	@Binding var subItemBold: Bool
+	@Binding var subItemColor: Color
+	@Binding var reportWidthInches: Double
+	@Binding var showCompletionHistory: Bool
 	let editingChecklist: CheckList?
 	let trackVehicleSelected: String
 	let uniqueCategories: [String]
-	let hasLinkedRecords: (String) -> Bool
 	let onSave: () -> Void
-	let onSaveWithRename: () -> Void
 	let onCancel: () -> Void
-
-	// Controls presentation of the rename-cascade confirmation dialog, shown when saving
-	// a checklist name change that would otherwise orphan items that reference it by name.
-	@State private var showingRenameChoice: Bool = false
 
 	// Vehicle picker for the "Edit Checklist Info" flow — lets an existing checklist be
 	// reassigned to a different vehicle instead of being locked to the one it was created under.
@@ -871,13 +944,14 @@ private struct ChecklistEditorSheetView: View {
 #endif
 					}
 					if editingChecklist != nil {
-						Text("Renaming this checklist offers to update any items that reference it by name.")
+						Text("Renaming this checklist automatically updates the items that belong to it.")
 							.font(.caption)
 							.foregroundStyle(.secondary)
 					}
 
 					LabeledContent {
-						TextField("Description", text: $checklistDescription, prompt: Text("Optional"))
+						TextField("Description", text: $checklistDescription, prompt: Text("Optional"), axis: .vertical)
+							.lineLimit(1...4)
 							.textFieldStyle(.roundedBorder)
 					} label: {
 #if os(iOS)
@@ -887,7 +961,7 @@ private struct ChecklistEditorSheetView: View {
 
 					LabeledContent {
 						TextEditor(text: $checklistNotes)
-							.frame(minHeight: 100)
+							.frame(height: 50)
 							.overlay(
 								RoundedRectangle(cornerRadius: 8)
 									.stroke(Color.secondary.opacity(0.3), lineWidth: 1)
@@ -926,21 +1000,72 @@ private struct ChecklistEditorSheetView: View {
 					}
 				}
 
+				Section(header: Text("PDF Report Page")) {
+					LabeledContent {
+						Stepper("", value: $reportWidthInches, in: 3...17, step: 0.5)
+							.labelsHidden()
+					} label: {
+						Text("Page Width: \(reportWidthInches.formatted(.number.precision(.fractionLength(0...1)))) in")
+					}
+					Text("Narrow the page for compact checklists or widen it for long item text. Height stays 11 in.")
+						.font(.caption)
+						.foregroundStyle(.secondary)
+					Toggle("Show Completion History", isOn: $showCompletionHistory)
+				}
+
 				Section(header: Text("PDF Report Header Appearance")) {
 					ColorPicker("Background Color", selection: $headerBgColor, supportsOpacity: true)
 					ColorPicker("Text Color", selection: $headerFgColor, supportsOpacity: false)
+					LabeledContent {
+						Stepper("", value: $headerFontSize, in: 10...36, step: 1)
+							.labelsHidden()
+					} label: {
+						Text("Font Size: \(Int(headerFontSize)) pt")
+					}
+				}
+
+				Section(header: Text("PDF Report Item Appearance")) {
+					LabeledContent {
+						Stepper("", value: $itemFontSize, in: 8...24, step: 1)
+							.labelsHidden()
+					} label: {
+						Text("Font Size: \(Int(itemFontSize)) pt")
+					}
+					Toggle("Bold", isOn: $itemBold)
+					ColorPicker("Text Color", selection: $itemColor, supportsOpacity: false)
+				}
+
+				Section(header: Text("PDF Report Sub-Item Appearance")) {
+					LabeledContent {
+						Stepper("", value: $subItemFontSize, in: 6...24, step: 1)
+							.labelsHidden()
+					} label: {
+						Text("Font Size: \(Int(subItemFontSize)) pt")
+					}
+					Toggle("Bold", isOn: $subItemBold)
+					ColorPicker("Text Color", selection: $subItemColor, supportsOpacity: false)
 					HStack {
 						Spacer()
 						Button("Reset to Defaults") {
 							headerBgColor = .clear
 							headerFgColor = .blue
+							headerFontSize = 18
+							itemFontSize = 11
+							itemBold = false
+							itemColor = .black
+							subItemFontSize = 10
+							subItemBold = false
+							subItemColor = .black
+							reportWidthInches = 8.5
+							showCompletionHistory = true
 						}
 						.font(.caption)
 						.foregroundStyle(.secondary)
 					}
 				}
 			}
-			.navigationTitle(editingChecklist == nil ? "New Checklist" : "Edit Checklist")
+			.modifier(MacFormScroll())
+			.navigationTitle(checklistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? (editingChecklist == nil ? "New Checklist" : "Edit Checklist") : checklistName)
 			#if os(iOS)
 			.navigationBarTitleDisplayMode(.inline)
 			#endif
@@ -952,34 +1077,28 @@ private struct ChecklistEditorSheetView: View {
 				}
 				ToolbarItem(placement: .confirmationAction) {
 					Button("Save") {
-						let trimmedName = checklistName.trimmingCharacters(in: .whitespacesAndNewlines)
-						if let existing = editingChecklist, existing.checklistName != trimmedName, hasLinkedRecords(existing.checklistName) {
-							showingRenameChoice = true
-						} else {
-							onSave()
-						}
+						onSave()
 					}
 					.disabled(checklistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-					.confirmationDialog(
-						"Checklist Name Changed",
-						isPresented: $showingRenameChoice,
-						titleVisibility: .visible
-					) {
-						Button("Update Linked Records") {
-							onSaveWithRename()
-						}
-						Button("Save Without Updating Links", role: .destructive) {
-							onSave()
-						}
-						Button("Cancel", role: .cancel) { }
-					} message: {
-						if let existing = editingChecklist {
-							Text("Renaming \"\(existing.checklistName)\" to \"\(checklistName.trimmingCharacters(in: .whitespacesAndNewlines))\" will break its links to this checklist's items unless they're updated to the new name. Update them now?")
-						}
-					}
 				}
 			}
 		}
+		#if os(macOS)
+		// Give the form columns enough room so right-aligned labels aren't clipped, and cap the height so the form scrolls instead of outgrowing the window
+		.frame(minWidth: 560, minHeight: 400, idealHeight: 620, maxHeight: 700)
+		#endif
+	}
+}
+
+/// macOS "columns" Forms don't scroll on their own, so a tall form outgrows its sheet.
+/// Wrapping it in a ScrollView there keeps the layout but lets the content scroll.
+private struct MacFormScroll: ViewModifier {
+	func body(content: Content) -> some View {
+		#if os(macOS)
+		ScrollView { content }
+		#else
+		content
+		#endif
 	}
 }
 

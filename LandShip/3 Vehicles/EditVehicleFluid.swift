@@ -61,6 +61,7 @@ struct EditVehicleFluid: View {
 	@State private var quantityUnit: String = "qt"
 
 	@State private var isPresentingDeleteConfirm: Bool = false
+	@State private var showingRenameChoice: Bool = false
 	@State private var showSaveError: Bool = false
 	@State private var saveErrorMessage: String?
 
@@ -180,10 +181,24 @@ struct EditVehicleFluid: View {
 				}
 				ToolbarItem(placement: .confirmationAction) {
 					Button("Save") {
-						saveFluid()
+						if keyChangeAffectsIntervals() {
+							showingRenameChoice = true
+						} else {
+							saveFluid()
+						}
 					}
 					.disabled(componentName.isEmpty || fluidType.isEmpty)
 				}
+			}
+			.confirmationDialog("Fluid Changed", isPresented: $showingRenameChoice, titleVisibility: .visible) {
+				Button("Update Linked Records") {
+					renameIntervalLinks()
+					saveFluid()
+				}
+				Button("Save Without Updating Links", role: .destructive) { saveFluid() }
+				Button("Cancel", role: .cancel) { }
+			} message: {
+				Text("Changing this fluid's component or type will break its links to service intervals unless they're updated. Update them now?")
 			}
 			.alert("Couldn't Save", isPresented: $showSaveError) {
 				Button("OK", role: .cancel) {}
@@ -234,6 +249,30 @@ struct EditVehicleFluid: View {
 		if brandSelection != noBrandOption, !brandOptions.contains(brandSelection) {
 			customBrandText = brandSelection
 			brandSelection = addNewBrandOption
+		}
+	}
+
+	/// Service intervals link to a fluid by "component + fluid type", so editing either one
+	/// orphans those links. Returns true only when an interval actually references the old key.
+	private func keyChangeAffectsIntervals() -> Bool {
+		guard let existing = fluid else { return false }
+		let oldKey = VehicleServiceInterval.fluidKey(for: existing)
+		guard oldKey != "\(componentName)\u{1E}\(fluidType)" else { return false }
+		return !intervalsLinked(to: oldKey).isEmpty
+	}
+
+	private func intervalsLinked(to key: String) -> [VehicleServiceInterval] {
+		let id = vehicleId
+		let all = (try? modelContext.fetch(FetchDescriptor<VehicleServiceInterval>(predicate: #Predicate { $0.vehicleId == id }))) ?? []
+		return all.filter { $0.linkedFluidKeys.contains(key) }
+	}
+
+	private func renameIntervalLinks() {
+		guard let existing = fluid else { return }
+		let oldKey = VehicleServiceInterval.fluidKey(for: existing)
+		let newKey = "\(componentName)\u{1E}\(fluidType)"
+		for interval in intervalsLinked(to: oldKey) {
+			interval.linkedFluidKeys = interval.linkedFluidKeys.map { $0 == oldKey ? newKey : $0 }
 		}
 	}
 

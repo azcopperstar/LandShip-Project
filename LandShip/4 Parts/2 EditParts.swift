@@ -1177,6 +1177,8 @@ struct EditParts: View {
 		})) { return true }
 		if exists(FetchDescriptor<PartInstallation>(predicate: #Predicate { $0.partName == name })) { return true }
 		if exists(FetchDescriptor<RecordAttachment>(predicate: #Predicate { $0.ownerType == "MxParts1" && $0.ownerKey == name })) { return true }
+		if exists(FetchDescriptor<VehicleFluid>(predicate: #Predicate { $0.fluidBrand == name })) { return true }
+		if exists(FetchDescriptor<VehicleServiceInterval>(predicate: #Predicate { $0.linkedPartNamesPacked.contains(name) })) { return true }
 		return false
 	}
 
@@ -1208,6 +1210,12 @@ struct EditParts: View {
 		rename(FetchDescriptor<ProjectList>(predicate: #Predicate { $0.part5 == oldName })) { $0.part5 = newName }
 		rename(FetchDescriptor<PartInstallation>(predicate: #Predicate { $0.partName == oldName })) { $0.partName = newName }
 		rename(FetchDescriptor<RecordAttachment>(predicate: #Predicate { $0.ownerType == "MxParts1" && $0.ownerKey == oldName })) { $0.ownerKey = newName }
+		rename(FetchDescriptor<VehicleFluid>(predicate: #Predicate { $0.fluidBrand == oldName })) { $0.fluidBrand = newName }
+		// Service intervals pack their linked part names into one string; the substring match is
+		// only a prefilter, the exact-element swap below is what actually changes anything.
+		rename(FetchDescriptor<VehicleServiceInterval>(predicate: #Predicate { $0.linkedPartNamesPacked.contains(oldName) })) { interval in
+			interval.linkedPartNames = interval.linkedPartNames.map { $0 == oldName ? newName : $0 }
+		}
 
 		do {
 			try modelContext.save()

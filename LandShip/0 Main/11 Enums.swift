@@ -93,6 +93,7 @@ enum DashboardCard: String, CaseIterable, Identifiable, Hashable {
 	case costSnapshot
 	case additionsCost
 	case inventoryStatus
+	case serviceIntervals
 
 	var id: String { rawValue }
 
@@ -117,6 +118,7 @@ enum DashboardCard: String, CaseIterable, Identifiable, Hashable {
 			case .costSnapshot: return "Maintenance Cost Snapshot"
 			case .additionsCost: return "Additions Cost by Category"
 			case .inventoryStatus: return "Inventory Status"
+			case .serviceIntervals: return "Fluids & Service Intervals"
 		}
 	}
 
@@ -139,6 +141,7 @@ enum DashboardCard: String, CaseIterable, Identifiable, Hashable {
 			case .costSnapshot: return "Month-to-date, 90-day, and year-to-date maintenance costs."
 			case .additionsCost: return "Improvement/addition spending by category."
 			case .inventoryStatus: return "Inventory-tracked parts that are low or out of stock."
+			case .serviceIntervals: return "Each \(Vertical.current.assetSingular.lowercased())'s service intervals with their linked fluids and quantities."
 		}
 	}
 
@@ -157,6 +160,7 @@ enum DashboardCard: String, CaseIterable, Identifiable, Hashable {
 			case .costSnapshot: return "dollarsign.circle.fill"
 			case .additionsCost: return "plus.square.on.square"
 			case .inventoryStatus: return "shippingbox.fill"
+			case .serviceIntervals: return "drop.fill"
 		}
 	}
 

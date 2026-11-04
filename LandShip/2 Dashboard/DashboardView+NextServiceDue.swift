@@ -39,10 +39,11 @@ extension DashboardView {
 			let items = try modelContext.fetch(fd)
 			var computed: [UpcomingDue] = []
 
+			let inactiveNames = Set(vehicles.filter(\.inactive).map(\.name))
 			for item in items {
 				guard item.intervalMiles > 0 || item.intervalHours > 0 || item.intervalMonths > 0 else { continue }
 				let vId = item.vehicleId
-				guard let v = functions.loadVehicleDetails(context: modelContext, vehicleId: vId) else { continue }
+				guard !inactiveNames.contains(vId), let v = functions.loadVehicleDetails(context: modelContext, vehicleId: vId) else { continue }
 
 				let currentMiles = v.mileage
 				let currentHours = v.engHours

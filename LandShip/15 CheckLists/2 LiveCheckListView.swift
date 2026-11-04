@@ -240,6 +240,11 @@ struct LiveCheckListView: View {
 					tipsView
 						.padding()
 						.frame(minWidth: 260, idealWidth: 300)
+						.fixedSize(horizontal: false, vertical: true)
+#if os(iOS)
+						// Keep it a small popover on iPhone instead of adapting to a full-screen sheet
+						.presentationCompactAdaptation(.popover)
+#endif
 				}
 			}
 			HStack(spacing: 12) {

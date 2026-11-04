@@ -106,15 +106,6 @@ struct DashboardView: View {
 	@State private var units: [String] = Array(repeating: "", count: 13)
 	private func unit(_ index: Int) -> String { units.indices.contains(index) ? units[index] : "" }
 
-	// Cards lay out in a 2-column grid on iPad only; other platforms keep the single-column stack.
-	private var isPadLayout: Bool {
-#if os(iOS)
-		return UIDevice.current.userInterfaceIdiom == .pad
-#else
-		return false
-#endif
-	}
-
 	// Backing state for each dashboard card. These are derived/aggregated values computed in `refreshAll()`.
 	@State var nextTwoDue: [UpcomingDue] = []
 	@State var dueSummary: DueSummary = DueSummary()
@@ -130,6 +121,7 @@ struct DashboardView: View {
 	@State var warrantyAlerts: [WarrantyAlert] = []
 	@State var tripGroups: [TripGroupSummary] = []
 	@State var inventoryAlerts: [InventoryAlert] = []
+	@State var serviceIntervalVehicles: [ServiceIntervalVehicle] = []
 
 	// Thresholds that define what counts as "due soon" across various dimensions.
 	let dueSoonFraction: Double = 0.10 // within 10% of interval
@@ -221,16 +213,8 @@ struct DashboardView: View {
 			ScrollView {
 				VStack(spacing: 12) {
 					infoCard
-					if isPadLayout {
-						LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-							ForEach(enabledCards) { card in
-								cardView(for: card)
-							}
-						}
-					} else {
-						ForEach(enabledCards) { card in
-							cardView(for: card)
-						}
+					ForEach(enabledCards) { card in
+						cardView(for: card)
 					}
 				}
 				.padding(.horizontal)
@@ -620,6 +604,15 @@ struct DashboardView: View {
 		.buttonStyle(.plain)
 	}
 
+	@ViewBuilder private var serviceIntervalsCard: some View {
+		NavigationLink {
+			ServiceIntervalsDetailView(vehicles: serviceIntervalVehicles, distanceUnit: unit(UnitIndex.distance))
+		} label: {
+			ServiceIntervalsCard(vehicles: serviceIntervalVehicles, distanceUnit: unit(UnitIndex.distance))
+		}
+		.buttonStyle(.plain)
+	}
+
 	@ViewBuilder private var inventoryStatusCard: some View {
 		let vehicleDisplayName = buildVehicleDisplayNameLookup()
 		NavigationLink {
@@ -651,6 +644,7 @@ struct DashboardView: View {
 		case .costSnapshot: costSnapshotCard
 		case .additionsCost: additionsCostCard
 		case .inventoryStatus: inventoryStatusCard
+		case .serviceIntervals: serviceIntervalsCard
 		}
 	}
 
@@ -673,6 +667,7 @@ struct DashboardView: View {
 		computeWarrantyAlerts()
 		computeTripGroups()
 		computeInventoryStatus()
+		computeServiceIntervals()
 	}
 }
 #Preview("Dashboard – Seeded Data") {

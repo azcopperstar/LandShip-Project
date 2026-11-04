@@ -41,6 +41,7 @@ enum AppSchema {
 		InspectionCycle.self,
 		ComponentTimes.self,
 		VehicleFluid.self,
+		VehicleServiceInterval.self,
 		HaulOutRecord.self,
 		SurveyRecord.self,
 		PilotLogbookEntry.self,
@@ -1249,7 +1250,10 @@ enum AutoBackupService {
 	/// configured retention count. `mediaSnapshots` must already be collected
 	/// on the main actor (see `BackupService.collectMediaSnapshots`) before
 	/// calling this, since the heavy work here runs off the main thread.
-	static func run(mediaSnapshots: [BackupBuilder.MediaCategorySnapshot]) async {
+	/// Returns whether the backup was written, so callers that must not proceed without
+	/// one (such as Reset Local Store) can check.
+	@discardableResult
+	static func run(mediaSnapshots: [BackupBuilder.MediaCategorySnapshot]) async -> Bool {
 		do {
 			let retain = retentionCount()
 			let skippedCount = try await Task.detached(priority: .utility) { () -> Int in
@@ -1270,8 +1274,10 @@ enum AutoBackupService {
 			// is reserved for manual backups, tracked separately in ContentView.
 			UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: StorageKey.lastAutoBackupDate)
 			print("[LandShip] Automatic backup created")
+			return true
 		} catch {
 			print("[LandShip] Automatic backup failed: \(error.localizedDescription)")
+			return false
 		}
 	}
 

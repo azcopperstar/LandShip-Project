@@ -15,7 +15,7 @@ extension DashboardView {
 		// `scopedVehicles` resolves to the DashboardView computed property, which already
 		// applies both the toolbar's single-vehicle pick and the saved vehicle scheme.
 		var rows: [UsageSinceLast] = []
-		for v in scopedVehicles {
+		for v in scopedVehicles where !v.inactive {
 			let vid = v.name
 			var fd = FetchDescriptor<ServiceRecords1>(
 				predicate: #Predicate { $0.vehicleId == vid },

@@ -100,6 +100,14 @@ struct SyncActivitySheet: View {
 					if state.isThrottled, let until = state.throttledUntil {
 						LabeledContent("Resumes") { Text(until, style: .relative) }
 					}
+					if let detail = state.blockedDetail {
+						Label {
+							Text("\(detail) Your data is safe on this device — don\u{2019}t reset or reinstall; use Email Developer below.")
+								.font(.footnote)
+						} icon: {
+							Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+						}
+					}
 					if let summary = state.lastErrorSummary {
 						Text(summary)
 							.font(.footnote)
@@ -261,6 +269,7 @@ struct SyncActivitySheet: View {
 		Bundle ID: \(Bundle.main.bundleIdentifier ?? "(unknown)")
 		Sync state: \(state.headline)
 		Last error: \(state.lastErrorSummary ?? "none")
+		Diagnosis: \(state.blockedDetail ?? "none")
 
 		Most recent entries:
 		\(recent)

@@ -62,8 +62,13 @@ struct OnboardingView: View {
 	/// 13: Projects & Punch Lists
 	/// 14: CheckLists & Sub-Items
 	/// 15-17: Setup (Systems, Vendors/Shops, Settings)
-	/// 18: Data Management (Backup/Restore)
+	/// 18: Data Management (iCloud Sync)
+	/// 19: Reports & Export
+	/// 20: Data Management (Backup/Restore)
 	@State private var selectedPage: Int
+
+	/// Index of the final page, which swaps Next for the Finish action.
+	private let lastPage = 20
 
 	/// Starts on page 1 (skipping the trial pitch) for anyone who already has
 	/// the full version — passed in by the presenter, which already knows
@@ -337,7 +342,37 @@ struct OnboardingView: View {
 					)
 					.tag(17)
 
-					// Page 18: Data Management: Backup/Restore.
+					// Page 18: Data Management: iCloud Sync.
+					OnboardingPage(
+						title: OnboardingCopy.DataManagement_Sync.title,
+						systemImage: OnboardingCopy.DataManagement_Sync.systemImage,
+						header1: OnboardingCopy.DataManagement_Sync.header1,
+						message1: OnboardingCopy.DataManagement_Sync.message1,
+						header2: OnboardingCopy.DataManagement_Sync.header2,
+						message2: OnboardingCopy.DataManagement_Sync.message2,
+						header3: OnboardingCopy.DataManagement_Sync.header3,
+						message3: OnboardingCopy.DataManagement_Sync.message3,
+						header4: OnboardingCopy.DataManagement_Sync.header4,
+						message4: OnboardingCopy.DataManagement_Sync.message4
+					)
+					.tag(18)
+
+					// Page 19: Reports & Export.
+					OnboardingPage(
+						title: OnboardingCopy.DataManagement_Reports.title,
+						systemImage: OnboardingCopy.DataManagement_Reports.systemImage,
+						header1: OnboardingCopy.DataManagement_Reports.header1,
+						message1: OnboardingCopy.DataManagement_Reports.message1,
+						header2: OnboardingCopy.DataManagement_Reports.header2,
+						message2: OnboardingCopy.DataManagement_Reports.message2,
+						header3: OnboardingCopy.DataManagement_Reports.header3,
+						message3: OnboardingCopy.DataManagement_Reports.message3,
+						header4: OnboardingCopy.DataManagement_Reports.header4,
+						message4: OnboardingCopy.DataManagement_Reports.message4
+					)
+					.tag(19)
+
+					// Page 20: Data Management: Backup/Restore.
 					OnboardingPage(
 						title: OnboardingCopy.DataManagement_BackupRestore.title,
 						systemImage: OnboardingCopy.DataManagement_BackupRestore.systemImage,
@@ -350,7 +385,7 @@ struct OnboardingView: View {
 						header4: OnboardingCopy.DataManagement_BackupRestore.header4,
 						message4: OnboardingCopy.DataManagement_BackupRestore.message4
 					)
-					.tag(18)
+					.tag(20)
 
 
 				}
@@ -364,7 +399,7 @@ struct OnboardingView: View {
 
 				// Regulatory disclaimer, shown only on the last page alongside the Finish action —
 				// land has none (regulatoryDisclaimer is nil), so this is a no-op there.
-				if selectedPage == 18, let disclaimer = Vertical.current.regulatoryDisclaimer {
+				if selectedPage == lastPage, let disclaimer = Vertical.current.regulatoryDisclaimer {
 					Text(disclaimer)
 						.font(.caption2)
 						.foregroundStyle(.secondary)
@@ -373,6 +408,8 @@ struct OnboardingView: View {
 						.frame(maxWidth: .infinity, alignment: .center)
 				}
 
+				ChangeLegend()
+
 				// Bottom control bar with Skip, Next, and Finish actions.
 				HStack {
 					// Skip: Immediately finishes onboarding (hidden on the last page).
@@ -380,12 +417,12 @@ struct OnboardingView: View {
 						didFinish()
 					}
 					// Hide Skip on the last page to reduce clutter.
-					.opacity(selectedPage == 18 ? 0 : 1)
+					.opacity(selectedPage == lastPage ? 0 : 1)
 
 					Spacer()
 
 					// Next: Advances to the next page until the last page is reached.
-					if selectedPage < 18 {
+					if selectedPage < lastPage {
 						Button("Next >") {
 							withAnimation { selectedPage += 1 }
 						}
@@ -548,38 +585,38 @@ private struct OnboardingPage: View {
 
 				// 1st header & message
 				if let header1, !header1.isEmpty {
-					Text(header1)
+					ChangeMarkedText(header1)
 						.onboardingHeaderModifier()
 				}
 				if let message1, !message1.isEmpty {
-					Text(message1)
+					ChangeMarkedText(message1)
 						.onboardingMessageModifier()
 				}
 				// 2nd header & message
 				if let header2, !header2.isEmpty {
-					Text(header2)
+					ChangeMarkedText(header2)
 						.onboardingHeaderModifier()
 				}
 				if let message2, !message2.isEmpty {
-					Text(message2)
+					ChangeMarkedText(message2)
 						.onboardingMessageModifier()
 				}
 				// 3rd header & message
 				if let header3, !header3.isEmpty {
-					Text(header3)
+					ChangeMarkedText(header3)
 						.onboardingHeaderModifier()
 				}
 				if let message3, !message3.isEmpty {
-					Text(message3)
+					ChangeMarkedText(message3)
 						.onboardingMessageModifier()
 				}
 				// 4th header & message
 				if let header4, !header4.isEmpty {
-					Text(header4)
+					ChangeMarkedText(header4)
 						.onboardingHeaderModifier()
 				}
 				if let message4, !message4.isEmpty {
-					Text(message4)
+					ChangeMarkedText(message4)
 						.onboardingMessageModifier()
 				}
 			}
@@ -592,4 +629,62 @@ private struct OnboardingPage: View {
 
 #Preview("Onboarding") {
 	OnboardingView(didFinish: {})
+}
+
+// MARK: - Change markers
+
+/// Flags copy that is new or changed in a recent release. Prefix any line of
+/// `OnboardingCopy` text with `mark` (inside the string, at the start of a line) and
+/// it is drawn with an accent bar in the margin. Set `enabled` to false to hide every
+/// bar and the legend at once — the markers are stripped, not rendered.
+enum ChangeMarkers {
+	static let enabled = true
+	static let mark = "▌"
+}
+
+/// Renders multi-line copy, drawing a margin bar beside each line that starts with
+/// `ChangeMarkers.mark`. Adjacent marked lines join into one continuous bar.
+struct ChangeMarkedText: View {
+	let text: String
+
+	init(_ text: String) {
+		self.text = text
+	}
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: 0) {
+			ForEach(Array(text.components(separatedBy: "\n").enumerated()), id: \.offset) { _, raw in
+				let isMarked = raw.hasPrefix(ChangeMarkers.mark)
+				let line = isMarked ? String(raw.dropFirst()) : raw
+				Text(line.isEmpty ? " " : line)
+					.frame(maxWidth: .infinity, alignment: .leading)
+					.overlay(alignment: .leading) {
+						if isMarked && ChangeMarkers.enabled {
+							Capsule()
+								.fill(.tint)
+								.frame(width: 3)
+								.offset(x: -9)
+								.accessibilityHidden(true)
+						}
+					}
+			}
+		}
+	}
+}
+
+/// One-line key explaining the margin bars; empty when markers are disabled.
+struct ChangeLegend: View {
+	var body: some View {
+		if ChangeMarkers.enabled {
+			HStack(spacing: 6) {
+				Capsule().fill(.tint).frame(width: 3, height: 12)
+				Text("New or updated")
+					.font(.caption)
+					.foregroundStyle(.secondary)
+			}
+			.frame(maxWidth: .infinity, alignment: .leading)
+			.padding(.horizontal)
+			.padding(.top, 6)
+		}
+	}
 }

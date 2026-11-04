@@ -14,19 +14,27 @@ enum OnboardingCopy {
 		static let header2 = "Application Structure"
 		static var message2: String {
 			let fleetWord = Vertical.current.id == .land ? "fleet" : Vertical.current.assetPlural.lowercased()
-			return "All your data lives in a single SQLite (SwiftData) database, synced to iCloud, with backup/restore to a folder on device, in Files, or iCloud Drive.\nThe sidebar opens on a Dashboard summarizing your \(fleetWord), then groups the rest into: a Full Version section (trial only), \(Vertical.current.garageSectionTitle) (\(Vertical.current.assetPlural), Parts), Data Tracking (Fuel Log, \(Vertical.current.travelLogLabel)), \(Vertical.current.assetSingular) Service (Records, Items), \(Vertical.current.assetSingular) Financials (Improvements, Expenditures), Projects/Checklists, Setup (Systems, Vendors/Shops, Settings), and Data Management (Backup…, Restore…), plus a Resources section (Help, Getting Started, What's New, Send Feedback).\nTables link together — e.g. Parts feeds pickers in Service Items, which feeds Service Records."
+			let extraLog: String
+			if Vertical.current.enabledFeatures.contains(.pilotLogbook) {
+				extraLog = ", Pilot Logbook"
+			} else if Vertical.current.enabledFeatures.contains(.marinerSeaService) {
+				extraLog = ", Sea Service Log"
+			} else {
+				extraLog = ""
+			}
+			return "All your data lives in a single SQLite (SwiftData) database, synced to iCloud, with backup/restore to a folder on device, in Files, or iCloud Drive.\n▌The sidebar opens on a Dashboard summarizing your \(fleetWord), then groups the rest into: a Full Version section (trial only), \(Vertical.current.garageSectionTitle) (\(Vertical.current.assetPlural), Parts), Data Tracking (Fuel Log, \(Vertical.current.travelLogLabel)\(extraLog)), \(Vertical.current.assetSingular) Service (Records, Items), \(Vertical.current.assetSingular) Financials (Improvements, Expenditures), Projects/Checklists, Setup (Systems, Vendors/Shops, Settings), and Data Management (Backup…, Restore…), plus a Resources section (Help, Getting Started, What's New, Send Feedback, Website). A small iCloud sync status line sits under the logo at the top of the sidebar.\nTables link together — e.g. Parts feeds pickers in Service Items, which feeds Service Records."
 		}
 
 		static let header3 = "How it's used throughout the application"
 		static var message3: String {
 			let fleetWord = Vertical.current.id == .land ? "fleet" : Vertical.current.assetPlural.lowercased()
 			let recordMention = Vertical.current.id == .land ? ", and each can also hold CAT Scale tickets and warranty records" : ", and each can also hold warranty records"
-			return "• Start at the Dashboard for an at‑a‑glance \(Vertical.current.id == .land ? "fleet" : Vertical.current.assetSingular.lowercased()) summary, filterable to one \(Vertical.current.assetSingular.lowercased()) or all.\n\n• \(Vertical.current.assetPlural) are the anchor — nearly every other table references one\(recordMention).\n\n• Systems and Parts are your shared catalogs: Systems defines the vocabularies used in pickers; Parts feeds Service Items and Service Records so names and costs stay consistent.\n\n• Log Fuel and \(Vertical.current.travelLogLabel) entries as you go; group related trips with a shared Trip Group name.\n\n• Plan with Service Items, then record the actual work as a Service Record — completed work (or a Project punch‑list item) can be transferred into Improvements when it's also an upgrade.\n\n• Reports, backups, and iCloud sync tie it together: PDF reports per \(Vertical.current.assetSingular.lowercased()) or \(fleetWord)‑wide, manual or automatic backups, and continuous sync across your devices."
+			return "• Start at the Dashboard for an at‑a‑glance \(Vertical.current.id == .land ? "fleet" : Vertical.current.assetSingular.lowercased()) summary, filterable to one \(Vertical.current.assetSingular.lowercased()) or all.\n\n• \(Vertical.current.assetPlural) are the anchor — nearly every other table references one\(recordMention).\n\n• Systems and Parts are your shared catalogs: Systems defines the vocabularies used in pickers; Parts feeds Service Items and Service Records so names and costs stay consistent.\n\n• Log Fuel and \(Vertical.current.travelLogLabel) entries as you go; group related trips with a shared Trip Group name.\n\n• Plan with Service Items, then record the actual work as a Service Record — completed work (or a Project punch‑list item) can be transferred into Improvements when it's also an upgrade.\n\n▌• Reports, backups, and iCloud sync tie it together: PDF reports (and full CSV exports) per \(Vertical.current.assetSingular.lowercased()) or \(fleetWord)‑wide, manual or automatic backups, and continuous sync across your devices."
 		}
 
 		static let header4 = "Quick start and typical workflow"
 		static var message4: String {
-			"1) Set units and Launch Screen in Setup → Settings.\n2) Add your \(Vertical.current.assetPlural.lowercased()) in \(Vertical.current.garageSectionTitle) → \(Vertical.current.assetPlural).\n3) Define vocabularies in Setup → Systems.\n4) Build your Parts catalog.\n5) Create Service Items for recurring jobs.\n6) Log Fuel and \(Vertical.current.travelLogLabel) entries as you go.\n7) Record completed work as Service Records.\n8) Check the Dashboard regularly for what's due.\n9) Generate PDF reports as needed.\n10) Back up periodically, especially before big changes.\n\nThis configure → catalog → plan → log → service → report loop keeps your data consistent and ready for decisions."
+			"▌1) Set units, date/time format and Launch Screen in Setup → Settings.\n2) Add your \(Vertical.current.assetPlural.lowercased()) in \(Vertical.current.garageSectionTitle) → \(Vertical.current.assetPlural).\n3) Define vocabularies in Setup → Systems.\n4) Build your Parts catalog.\n▌5) Enter each \(Vertical.current.assetSingular.lowercased())'s Fluids Used and Service Intervals on its record.\n▌6) Create Service Items for recurring jobs.\n▌7) Log Fuel and \(Vertical.current.travelLogLabel) entries as you go.\n▌8) Record completed work as Service Records.\n▌9) Check the Dashboard regularly for what's due, and customize its cards.\n▌10) Generate PDF reports or CSV exports as needed.\n▌11) Back up periodically, especially before big changes.\n\nThis configure → catalog → plan → log → service → report loop keeps your data consistent and ready for decisions."
 		}
 	}
 
@@ -60,7 +68,7 @@ enum OnboardingCopy {
 
 		static let header2 = "First Column (home screen on iPhone)"
 		static var message2: String {
-			"Contains the sidebar, arranged top to bottom as: a Full Version section (only shown while on the free trial, with an Unlock Full Version row and a reminder of the trial limits—this disappears once you unlock), Dashboard (a standalone summary screen, not part of a group), \(Vertical.current.garageSectionTitle) (\(Vertical.current.assetPlural), Parts), Data Tracking (Fuel Log, \(Vertical.current.travelLogLabel)), \(Vertical.current.assetSingular) Service (Records, Items), \(Vertical.current.assetSingular) Financials (Improvements, Expenditures), Projects/Checklists (Projects, Checklists), Setup (Systems, Vendors/Shops, and a Settings button), and Data Management (Backup…, Restore…, with the date of your last backup shown underneath). A Resources section at the bottom adds Help, Getting Started (re‑opens this walkthrough), What's New, and Send Feedback; on macOS, Help also lives in the system Help menu."
+			"▌Contains the sidebar, arranged top to bottom as: a Full Version section (only shown while on the free trial, with an Unlock Full Version row and a reminder of the trial limits—this disappears once you unlock), Dashboard (a standalone summary screen, not part of a group), \(Vertical.current.garageSectionTitle) (\(Vertical.current.assetPlural), Parts), Data Tracking (Fuel Log, \(Vertical.current.travelLogLabel)), \(Vertical.current.assetSingular) Service (Records, Items), \(Vertical.current.assetSingular) Financials (Improvements, Expenditures), Projects/Checklists (Projects, Checklists), Setup (Systems, Vendors/Shops, and a Settings button), and Data Management (Backup…, Restore…, with the date of your last backup shown underneath). A Resources section at the bottom adds Help, Getting Started (re‑opens this walkthrough), What's New, Send Feedback, and a Website link; on macOS, Help also lives in the system Help menu. Under the logo at the top, a small status line shows whether iCloud is idle, uploading, downloading, paused or has failed — tap it for a log of recent sync activity."
 		}
 
 		static let header3 = "Second Column"
@@ -80,14 +88,14 @@ enum OnboardingCopy {
 		static let header1 = "Overview"
 		static var message1: String {
 			let fleetWord = Vertical.current.id == .land ? "fleet" : Vertical.current.assetPlural.lowercased()
-			return "The Dashboard is the app's home screen (configurable in Setup → Settings) — a scrolling set of cards summarizing your \(fleetWord). A \(Vertical.current.assetSingular) filter at the top scopes every card to one \(Vertical.current.assetSingular.lowercased()) or '\(FleetScope.allDisplayLabel)'."
+			return "▌The Dashboard is the app's home screen (configurable in Setup → Settings) — a scrolling set of cards summarizing your \(fleetWord). Tap the slider icon in the toolbar to choose which cards appear, drag to reorder them, and exclude specific \(Vertical.current.assetPlural.lowercased()) from '\(FleetScope.allDisplayLabel)' totals — saved to your account and shared across devices. A \(Vertical.current.assetSingular) filter at the top scopes every card to one \(Vertical.current.assetSingular.lowercased()) or '\(FleetScope.allDisplayLabel)'."
 		}
 
 		static let header2 = "Dashboard cards"
 		static var message2: String {
 			let fleetWord = Vertical.current.id == .land ? "Fleet" : Vertical.current.assetPlural
 			let fleetWordLower = fleetWord.lowercased()
-			return "• \(fleetWord) Maintenance Status: Status dot per \(Vertical.current.assetSingular.lowercased()), overdue/due‑soon counts, and recent service. Tap for a System Hotlist chart.\n• Next Service Due: Most urgent upcoming items \(fleetWordLower)‑wide or per \(Vertical.current.assetSingular.lowercased()).\n• Trip Groups: Trip count, distance, fuel, and date range for grouped trips.\n• \(fleetWord) Snapshot: Active/inactive counts, \(Vertical.current.primaryMeterLabel.lowercased()), and a maintenance cost breakdown.\n• Recurring Costs & Insurance Expirations: Monthly/annual recurring spend plus insurance expiring within 90 days.\n• Warranties: Color‑coded by whichever is closer to running out — date or usage.\n• Quick Actions: Shortcuts for common tasks."
+			return "• \(fleetWord) Maintenance Status: Status dot per \(Vertical.current.assetSingular.lowercased()), overdue/due‑soon counts, and recent service. Tap for a System Hotlist chart.\n• Next Service Due: Most urgent upcoming items \(fleetWordLower)‑wide or per \(Vertical.current.assetSingular.lowercased()).\n• Trip Groups: Trip count, distance, fuel, and date range for grouped trips.\n• \(fleetWord) Snapshot: Active/inactive counts, \(Vertical.current.primaryMeterLabel.lowercased()), and a maintenance cost breakdown.\n• Recurring Costs & Insurance Expirations: Monthly/annual recurring spend plus insurance expiring within 90 days.\n• Warranties: Color‑coded by whichever is closer to running out — date or usage.\n• Quick Actions: Shortcuts for common tasks.\n\n▌Available from the customization sheet (off by default):\n▌• Recently Completed Service and Usage Since Last Service: latest work, and what's accumulated since each \(Vertical.current.assetSingular.lowercased())'s last service.\n▌• Fluids & Service Intervals: each \(Vertical.current.assetSingular.lowercased())'s intervals with their linked fluids and quantities.\n▌• Inventory Status: inventory‑tracked parts that are low or out of stock.\n▌• Maintenance Cost Snapshot and Additions Cost by Category: month/90‑day/year‑to‑date maintenance spend and improvement spending.\n▌• System Hotlist: systems with the most overdue or due‑soon items.\n\n▌Inactive \(Vertical.current.assetPlural.lowercased()) are left out of the service cards."
 		}
 
 		static let header3 = "Filtering and context"
@@ -125,15 +133,16 @@ enum OnboardingCopy {
 				? "• \(Vertical.current.primaryMeterLabel): current reading, unit, and an optional Virtual Odometer for towed vehicles/trailers.\n"
 				: "• \(Vertical.current.primaryMeterLabel): current reading and unit.\n"
 			let optionalLine = Vertical.current.id == .land
-				? "• Optional: tire/fluid specs, wheel/fastener specs, weight readings, photos, notes, active status."
+				? "▌• Optional: tire specs, wheel stud/nut/torque specs, weight readings, photos, notes, active status."
 				: "• Optional: photos, notes, active status."
-			return "• Identity: name, year, make, model, trim, \(Vertical.current.registrationLabel), \(Vertical.current.plateLabel).\n" + meterLine + "• Fuel settings: type, tank size, and economy unit.\n" + optionalLine
+			let subformLine = "▌• Sub‑forms on the record: Fluids Used (fluid type and quantity for each fluid‑filled component), Service Intervals (recommended interval per task in distance, hours and/or months, with the fluids and parts each needs), and Linked Records (tie several records together, e.g. a chassis, engine and body that are one physical \(Vertical.current.assetSingular.lowercased())).\n"
+			return "▌• Identity: name, year (back to 1920), make, model, trim, \(Vertical.current.registrationLabel), \(Vertical.current.plateLabel).\n" + meterLine + "• Fuel settings: type, tank size, and economy unit.\n" + subformLine + optionalLine
 		}
 
 		static var header4: String { "How it's used throughout the application" }
 		static var message4: String {
 			let fleetWord = Vertical.current.id == .land ? "fleet" : Vertical.current.assetPlural.lowercased()
-			return "• Global filter: Most lists and the Dashboard can be scoped to one \(Vertical.current.assetSingular.lowercased()) or '\(FleetScope.allDisplayLabel)'.\n• Anchors Service Records, Service Items, Parts usage, Fuel, and \(Vertical.current.travelLogLabel) entries — each \(Vertical.current.assetSingular.lowercased())'s units drive its own calculations.\n• Reports: PDF exports per \(Vertical.current.assetSingular.lowercased()) or \(fleetWord)‑wide use the \(Vertical.current.assetSingular.lowercased())'s identity and settings.\n• Lifecycle: Mark a sold/retired \(Vertical.current.assetSingular.lowercased()) inactive — its history stays intact for reporting, just hidden from quick‑pick lists."
+			return "• Global filter: Most lists and the Dashboard can be scoped to one \(Vertical.current.assetSingular.lowercased()) or '\(FleetScope.allDisplayLabel)'.\n• Anchors Service Records, Service Items, Parts usage, Fuel, and \(Vertical.current.travelLogLabel) entries — each \(Vertical.current.assetSingular.lowercased())'s units drive its own calculations.\n• Reports: PDF exports per \(Vertical.current.assetSingular.lowercased()) or \(fleetWord)‑wide use the \(Vertical.current.assetSingular.lowercased())'s identity and settings.\n▌• Renaming: if you change a \(Vertical.current.assetSingular.lowercased())'s name, you're asked whether to update the records that refer to it by name so they stay linked.\n▌• Lifecycle: Mark a sold/retired \(Vertical.current.assetSingular.lowercased()) inactive — its history stays intact for reporting, just hidden from quick‑pick lists and the Dashboard's service cards."
 		}
 
 		// Land: CAT Scale weigh-station tickets. Aviation/marine: their own regulatory-adjacent
@@ -168,17 +177,24 @@ enum OnboardingCopy {
 		static let systemImage = "gearshape.2.fill"
 		static let header1 = "Overview"
 		static let message1 =
-		"Parts is your catalog of components and consumables. Define each part once, then reuse it in Service Items and Service Records for consistent naming, pricing, and cost reporting."
+		"▌Parts is your catalog of components and consumables. Define each part once, then reuse it in Service Items, Service Records and Service Intervals for consistent naming, pricing, and cost reporting. The list is grouped into sections by Display Category."
 		static let header2 = "Best practices"
 		static var message2: String {
-			"• Define common parts once and reuse them across \(Vertical.current.assetPlural.lowercased()).\n• Use clear, searchable names (brand, series, size).\n• Track unit cost and package quantity for accurate cost rollups.\n• Link a preferred vendor and SKU to speed reordering."
+			let complianceTip = Vertical.current.enabledFeatures.contains(.partCompliance)
+				? "\n▌• Fill in the compliance cards (identity, approval basis, life & condition, installation history, directives & bulletins) for parts that need a paper trail."
+				: ""
+			return "▌• Define common parts once and reuse them across \(Vertical.current.assetPlural.lowercased()) — or mark a part for All Vehicles when it fits everything.\n• Use clear, searchable names (brand, series, size).\n▌• Give each part a Display Category (pick an earlier one or type a new one) to keep the list organized.\n• Track unit cost and package quantity for accurate cost rollups.\n• Link a preferred vendor and SKU to speed reordering.\n▌• Turn on inventory tracking for stocked consumables." + complianceTip
 		}
 		static let header3 = "What the Parts table stores"
-		static let message3 =
-		"• Identity: name, brand, model/series, part numbers.\n• Pricing: unit cost, package size/quantity.\n• Vendor: preferred vendor and SKU.\n• Optional: photos, notes, category/tags, active status."
+		static var message3: String {
+			let complianceLine = Vertical.current.enabledFeatures.contains(.partCompliance)
+				? "\n▌• Compliance: identity, approval basis, life & condition, commercial details, installation history, and links to Airworthiness Directives and bulletins."
+				: ""
+			return "▌• Identity: name, brand, model/series, part numbers, display category.\n• Pricing: unit cost, package size/quantity.\n• Vendor: preferred vendor and SKU.\n▌• Inventory Tracking: quantity on hand, reorder point, and reorder quantity.\n▌• Optional: photos, attachments, notes, active status." + complianceLine
+		}
 		static let header4 = "How it's used throughout the application"
 		static let message4 =
-		"• Service Items and Records reference Parts for consistent names and costs.\n• Usage rolls up into cost‑per‑service and cost‑per‑mile metrics, and into PDF reports.\n• Editing a part updates future entries; past records keep their original values."
+		"• Service Items and Records reference Parts for consistent names and costs.\n▌• Using an inventory‑tracked part on a Service Record subtracts the quantity from stock (and restores it if the record is deleted or changed); a low‑stock warning appears at or below the reorder point.\n▌• Remaining stock shows on the Parts list, Service Items and the Dashboard's Inventory Status card.\n• Usage rolls up into cost‑per‑service and cost‑per‑mile metrics, and into PDF reports.\n▌• Renaming a part offers to update the records that use it; otherwise past records keep their original values."
 	}
 
 	enum DataTracking_Fuel {
@@ -193,12 +209,12 @@ enum OnboardingCopy {
 
 		static let header2 = "Best practices"
 		static var message2: String {
-			"• Log every fill‑up, even partial ones.\n• Enter volume in the units on your receipt — the app converts for display.\n• Record the \(Vertical.current.primaryMeterLabel.lowercased()) at the pump for accurate economy metrics.\n• Attach receipts, and use the Fluid Checks popup (customize which checks appear in Settings)."
+			"• Log every fill‑up, even partial ones.\n• Enter volume in the units on your receipt — the app converts for display.\n• Record the \(Vertical.current.primaryMeterLabel.lowercased()) at the pump for accurate economy metrics.\n• Attach receipts, and use the Fluid Checks popup (customize which checks appear in Settings).\n▌• Use Settings → Configure Fuel Types to trim the Fuel Type picker to the fuels you actually use."
 		}
 
 		static let header3 = "What the Fuel Log stores"
 		static var message3: String {
-			"• \(Vertical.current.assetSingular), date/time, and location.\n• \(Vertical.current.primaryMeterLabel) reading and computed distance since the last fill.\n• Volume, price, and total cost; optional DEF price/level for diesel.\n• Optional fluid‑check results, receipt photos, and notes."
+			"• \(Vertical.current.assetSingular), date/time, and location.\n• \(Vertical.current.primaryMeterLabel) reading and computed distance since the last fill.\n▌• Fuel type from a worldwide catalog, volume, price per unit, and total cost.\n▌• Entry and exit time, and fuel level before and after the fill.\n▌• DEF level, quantity added, price and cost for any diesel‑family fuel.\n• Optional fluid‑check results, receipt photos, and notes."
 		}
 
 		static let header4 = "How it's used throughout the application"
@@ -218,11 +234,11 @@ enum OnboardingCopy {
 
 		static let header2 = "Best practices"
 		static let message2 =
-		"• Log both business and personal trips; tag them to separate for reporting.\n• Capture accurate start/end readings.\n• Note purpose, cargo, or conditions that affect the trip.\n• Give multi‑leg trips a shared Trip Group name to see combined totals."
+		"• Log both business and personal trips; tag them to separate for reporting.\n• Capture accurate start/end readings.\n• Note purpose, cargo, or conditions that affect the trip.\n• Give multi‑leg trips a shared Trip Group name to see combined totals.\n▌• Use the Location button on a stop to pick from the nearest businesses, and set a Home location in Settings."
 
 		static var header3: String { "What the \(Vertical.current.travelLogLabel) stores" }
 		static var message3: String {
-			"• \(Vertical.current.assetSingular), start/end date/time, and computed distance.\n• Time stats: elapsed, underway, and engine time.\n• En‑route stops with photos, time, and a Stop Reason.\n• Trip Group name, purpose/classification, and notes."
+			"• \(Vertical.current.assetSingular), start/end date/time, and computed distance.\n• Time stats: elapsed, underway, and engine time.\n▌• En‑route stops (up to six) with entry and exit time, photos, comments, and a Stop Reason (including “Other” with your own text).\n▌• Fuel stops: fuel type, fuel level before and after, DEF, and an option to create or link a Fuel Log entry.\n▌• Fluid Checks on trip start, trip end and each stop.\n• Trip Group name, purpose/classification, and notes."
 		}
 
 		static let header4 = "How it's used throughout the application"
@@ -242,18 +258,18 @@ enum OnboardingCopy {
 
 		static let header2 = "Best practices"
 		static var message2: String {
-			"• Log work right after it's done, with \(Vertical.current.primaryMeterLabel.lowercased()) and a clear description.\n• Link a Service Item when applicable to close out the plan and track due dates.\n• Itemize parts and labor for accurate cost totals.\n• Attach receipts/invoices, and transfer upgrade work to Improvements."
+			"• Log work right after it's done, with \(Vertical.current.primaryMeterLabel.lowercased()) and a clear description.\n• Link a Service Item when applicable to close out the plan and track due dates.\n• Itemize parts and labor for accurate cost totals.\n▌• Use Sub Service Items (up to five per record) to cover several jobs from the same shop visit, each with its own labor and comments.\n• Attach receipts/invoices, and transfer upgrade work to Improvements."
 		}
 
 		static var header3: String { "What the Service Records table stores" }
 		static var message3: String {
 			let meters = Vertical.current.secondaryMeterLabel.isEmpty ? Vertical.current.primaryMeterLabel : "\(Vertical.current.primaryMeterLabel)/\(Vertical.current.secondaryMeterLabel)"
-			return "• \(Vertical.current.assetSingular), date, \(meters.lowercased()), and description.\n• Optional link to a Service Item.\n• Parts and labor line items with costs.\n• Vendor, photos, notes, and system/category tags."
+			return "• \(Vertical.current.assetSingular), date, \(meters.lowercased()), and description.\n• Optional link to a Service Item.\n• Parts and labor line items with costs.\n▌• Up to five Sub Service Items, each with description, labor cost and comments.\n▌• An optional custom tracking field of your own (name, unit and value — e.g. water gallons).\n• Vendor, photos, notes, and system/category tags."
 		}
 
 		static let header4 = "How it's used throughout the application"
 		static var message4: String {
-			"• Forms each \(Vertical.current.assetSingular.lowercased())'s maintenance history, shown on the Dashboard's Maintenance Status card.\n• Rolls up parts/labor into cost and total‑cost‑of‑ownership tracking.\n• Completing a linked Service Item resets its due counters.\n• Transfer parts or labor into Improvements when the work is also an upgrade."
+			"• Forms each \(Vertical.current.assetSingular.lowercased())'s maintenance history, shown on the Dashboard's Maintenance Status card.\n• Rolls up parts/labor into cost and total‑cost‑of‑ownership tracking.\n• Completing a linked Service Item resets its due counters.\n▌• Transfer individual parts or labor lines into Improvements when the work is also an upgrade.\n▌• Inventory‑tracked parts used here are subtracted from stock automatically."
 		}
 	}
 
@@ -267,7 +283,7 @@ enum OnboardingCopy {
 
 		static let header2 = "Best practices"
 		static let message2 =
-		"• One template per recurring job, named specifically enough to be unambiguous.\n• Set realistic defaults — vendor, labor cost, and typical parts — for near one‑tap entry.\n• Use intervals (miles/months/hours) as planning hints; they feed the Dashboard's Next Service Due card.\n• Update the template as pricing changes — past records keep their original values."
+		"• One template per recurring job, named specifically enough to be unambiguous.\n• Set realistic defaults — vendor, labor cost, and typical parts — for near one‑tap entry.\n• Use intervals (miles/months/hours) as planning hints; they feed the Dashboard's Next Service Due card.\n▌• Set the Vehicle to “All Vehicles” for generic tasks (e.g. “Check Oil Level”) that apply to everything you track.\n▌• Bundle up to five sub‑items into a master item (e.g. “50‑Hour Service”) — picking it on a Service Record imports the whole bundle. Tick “Mark as Sub‑Item” on granular tasks, and “List Sub‑Items Last” on the list to keep them out of the way.\n• Update the template as pricing changes — past records keep their original values."
 
 		static var header3: String { "What the Service Items table stores" }
 		static var message3: String {
@@ -276,7 +292,7 @@ enum OnboardingCopy {
 
 		static let header4 = "How it's used throughout the application"
 		static var message4: String {
-			"• Prefills new Service Records — description, vendor, labor, parts — which you can still edit.\n• Keeps parts and costs consistent across \(Vertical.current.assetPlural.lowercased()) and reports.\n• Interval fields drive the Dashboard's Maintenance Status and Next Service Due cards."
+			"• Prefills new Service Records — description, vendor, labor, parts — which you can still edit.\n• Keeps parts and costs consistent across \(Vertical.current.assetPlural.lowercased()) and reports.\n▌• Interval fields drive the Dashboard's Maintenance Status and Next Service Due cards (All Vehicles items don't produce a due date, since they aren't tied to one \(Vertical.current.assetSingular.lowercased())'s meter).\n▌• For per‑\(Vertical.current.assetSingular.lowercased()) schedules with fluids and parts attached, use Service Intervals on the \(Vertical.current.assetSingular.lowercased()) record."
 		}
 	}
 
@@ -329,7 +345,7 @@ enum OnboardingCopy {
 		}
 		static let header3 = "What Settings stores"
 		static var message3: String {
-			"• Full Version: Shows whether you're on the free trial or have unlocked the full version, with buttons to unlock or Restore Purchases.\n• \(Vertical.current.assetPlural): A “Show Inactive in Lists” toggle (device‑local).\n• Units of Measure: 13 pickers covering fuel/oil/DEF, temperature, speed, pressure, mass, distance, area, and \(Vertical.current.assetSingular.lowercased()) dimensions.\n• App Behaviour: A Launch Screen picker that determines which screen the app opens to.\n• Automatic Backups: Frequency and retention count, plus a link to manage them. Requires the full version.\n• Fuel Log — Fluid Checks: Which checks appear in the Fluid Checks popup.\n• Onboarding: A “Reset Startup Screens…” action that brings back this walkthrough on next launch."
+			"• Full Version: Shows whether you're on the free trial or have unlocked the full version, with buttons to unlock or Restore Purchases.\n• \(Vertical.current.assetPlural): A “Show Inactive in Lists” toggle (device‑local).\n• Units of Measure: 13 pickers covering fuel/oil/DEF, temperature, speed, pressure, mass, distance, area, and \(Vertical.current.assetSingular.lowercased()) dimensions.\n▌• Appearance: Light, dark or system.\n▌• App Behaviour: A Launch Screen picker that determines which screen the app opens to (including the last section you had open).\n▌• Date & Time Format: How dates (e.g. 28OCT2026, 10/28/2026, 2026‑10‑28) and times (12‑ or 24‑hour) appear in lists, forms and reports. Synced.\n▌• New Record Titles: An optional default title for anything created with the Add button, built from your own text plus the item name, date, time or \(Vertical.current.assetSingular.lowercased()) name. Synced.\n▌• Fuel Types / Hydraulic Fluid Types: Choose which types appear in their pickers.\n▌• Home Location: Set from your current position; it becomes a quick “Use” choice on location fields when it's the closest match.\n• Automatic Backups: Frequency and retention count, plus a link to manage them. Requires the full version.\n• Fuel Log — Fluid Checks: Which checks appear in the Fluid Checks popup.\n• Onboarding: A “Reset Startup Screens…” action that brings back this walkthrough on next launch."
 		}
 		static let header4 = "How it's used throughout the application"
 		static let message4 =
@@ -409,7 +425,52 @@ enum OnboardingCopy {
 		}
 		static let header4 = "How it's used throughout the application"
 		static let message4 =
-		"• The Live CheckList gives a streamlined in‑field checkoff experience.\n• Expand any item inline to manage its sub‑items.\n• Reuse a checklist by clearing completion status for the next cycle.\n• PDF report of items and completion status."
+		"• The Live CheckList gives a streamlined in‑field checkoff experience.\n• Expand any item inline to manage its sub‑items.\n• Reuse a checklist by clearing completion status for the next cycle.\n▌• PDF report of items and completion status — in Edit Checklist, set the header and item font sizes, bold and text color, the page width (3 to 17 inches), and whether the list of times completed prints at the end.\n▌• Renaming a checklist keeps its items attached automatically."
+	}
+
+	enum DataManagement_Sync {
+		static let title = "Data Management: iCloud Sync"
+		static let systemImage = "icloud"
+		static let header1 = "Overview"
+		static var message1: String {
+			"▌\(AppInfo.displayName) syncs your data and preferences through iCloud on every device signed in to the same Apple ID. A small status line under the logo at the top of the sidebar shows whether sync is idle, uploading, downloading, paused or has failed, along with the time of the last successful sync."
+		}
+		static let header2 = "▌The sync activity popup"
+		static let message2 =
+		"▌Tap the status line to see a live clock and a scrollable log of recent uploads, downloads and problems, each showing how long ago it happened. The log is kept between launches. From the popup you can Copy Log, Clear Log, or Email Developer — which copies the full log and opens a message to support with your version, sync state and the latest entries."
+		static let header3 = "▌What the statuses mean"
+		static let message3 =
+		"▌• Deferred or Paused by iCloud: the system asked the app to wait (for example in Low Power Mode). This isn't a failure — the app retries automatically.\n▌• Blocked upload: if one item or an iCloud‑side problem is holding up your uploads, the app names the record or field and confirms your data is safe on the device.\n▌• Failed: check your network and iCloud sign‑in, then wait a moment."
+		static let header4 = "Tips"
+		static let message4 =
+		"▌• Don't reset or reinstall to clear a sync warning — changes that haven't uploaded yet would be lost. Email support from the popup instead.\n▌• Let sync finish before backing up or restoring.\n▌• Units, date/time format, record titles, Dashboard layout and fuel‑type choices all sync across your devices."
+	}
+
+	enum DataManagement_Reports {
+		static let title = "Reports & Export"
+		static let systemImage = "doc.richtext"
+		static let header1 = "Overview"
+		static var message1: String {
+			"▌Each section with data has a report screen that produces a portrait PDF, with a consistent layout, related data combined into one report, an in‑report \(Vertical.current.assetSingular.lowercased()) picker, and a totals summary specific to that report's own data. PDF export and printing need the full version."
+		}
+		static let header2 = "▌Export CSV"
+		static let message2 =
+		"▌Every report screen also has an Export CSV button. It writes a full spreadsheet of every field behind the report — not just what appears on the PDF — with resolved names (like a vehicle's display name) instead of internal IDs. Choose where it goes from the system save/share sheet: Files, Mail, or any other app."
+		static let header3 = "▌Reports worth knowing about"
+		static var message3: String {
+			let extra: String
+			if Vertical.current.enabledFeatures.contains(.pilotLogbook) {
+				extra = "\n▌• Aviation Logbook and Pilot Logbook reports, plus a Parts compliance report."
+			} else if Vertical.current.enabledFeatures.contains(.marinerSeaService) {
+				extra = "\n▌• Marine Records (haul‑out and survey) and Sea Service reports."
+			} else {
+				extra = ""
+			}
+			return "▌• \(Vertical.current.assetPlural) report: now lists each \(Vertical.current.assetSingular.lowercased())'s Fluids Used and Service Intervals.\n▌• Service, Fuel, \(Vertical.current.travelLogLabel), Parts, Improvements, Expenditures and Projects each have their own report.\n▌• Checklist reports can be styled per checklist (fonts, colors, page width)." + extra
+		}
+		static let header4 = "Tips"
+		static let message4 =
+		"▌• Dates and times in reports follow your Date & Time Format setting.\n▌• Generated PDFs are saved in the app's Documents folder, which is included in backups.\n▌• Use CSV when you want to sort, filter or analyze data in a spreadsheet."
 	}
 
 	enum DataManagement_BackupRestore {
@@ -421,7 +482,7 @@ enum OnboardingCopy {
 		}
 		static let header2 = "Best practices"
 		static let message2 =
-		"• Back up before major changes, and save copies off‑device (Files/iCloud Drive), not just on‑device.\n• Let iCloud finish syncing before backing up or restoring, for a consistent snapshot.\n• Restart when asked after a restore — the app needs a full restart to finish safely.\n• If iCloud sync is on, prefer “Resync from iCloud” (the default) — it re‑downloads your data fresh rather than reviving the backup's exact snapshot. Use “Restore Exact Snapshot” only when moving to a different iCloud account or recovering from bad iCloud data.\n• Turn on Automatic Backups (Settings) so you always have a recent one — requires the full version; manual Backup…/Restore… are always free."
+		"• Back up before major changes, and save copies off‑device (Files/iCloud Drive), not just on‑device.\n• Let iCloud finish syncing before backing up or restoring, for a consistent snapshot.\n▌• If a backup lists skipped files (e.g. an iCloud file still downloading), they're named in Backup_Warnings.txt inside the backup.\n• Restart when asked after a restore — the app needs a full restart to finish safely.\n• If iCloud sync is on, prefer “Resync from iCloud” (the default) — it re‑downloads your data fresh rather than reviving the backup's exact snapshot. Use “Restore Exact Snapshot” only when moving to a different iCloud account or recovering from bad iCloud data.\n• Turn on Automatic Backups (Settings) so you always have a recent one — requires the full version; manual Backup…/Restore… are always free."
 		static let header3 = "What a backup contains"
 		static let message3 =
 		"• An AppInfo.txt file identifying the app version and backup date.\n• Your full app database (Application Support folder).\n• Your Documents folder, including generated PDF reports.\n• A Media folder — every photo re‑exported as ordinary image files, for browsing outside the app (not needed to restore)."

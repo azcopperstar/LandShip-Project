@@ -41,6 +41,19 @@ private struct CheckListItemData: Sendable {
 	}
 }
 
+/// Per-checklist PDF styling captured on the main thread for background rendering.
+private struct CheckListPDFStyle: Sendable {
+	let headerFontSize: CGFloat
+	let itemFontSize: CGFloat
+	let itemBold: Bool
+	let itemColorHex: String
+	let subItemFontSize: CGFloat
+	let subItemBold: Bool
+	let subItemColorHex: String
+	let reportWidthInches: Double
+	let showCompletionHistory: Bool
+}
+
 // MARK: - Main View
 
 struct pdfReportCheckListItems: View {
@@ -245,14 +258,25 @@ struct pdfReportCheckListItems: View {
 		let completionLog = checklist.completionLog
 		let headerBgHex = checklist.headerBgColorHex
 		let headerFgHex = checklist.headerFgColorHex
+		let style = CheckListPDFStyle(
+			headerFontSize: CGFloat(checklist.headerFontSize),
+			itemFontSize: CGFloat(checklist.itemFontSize),
+			itemBold: checklist.itemBold,
+			itemColorHex: checklist.itemColorHex,
+			subItemFontSize: CGFloat(checklist.subItemFontSize),
+			subItemBold: checklist.subItemBold,
+			subItemColorHex: checklist.subItemColorHex,
+			reportWidthInches: checklist.reportWidthInches,
+			showCompletionHistory: checklist.showCompletionHistory
+		)
 		
 		Task.detached {
 			let title = "\(checklistName.uppercased()) CHECKLIST"
 			
 			#if os(macOS)
-			let data = pdfReportCheckListItems.generatePDFmacOS(title: title, items: itemsData, vehicleId: vehicleId, category: category, checklistDescription: checklistDescription, checklistNotes: checklistNotes, completionLog: completionLog, headerBgHex: headerBgHex, headerFgHex: headerFgHex)
+			let data = pdfReportCheckListItems.generatePDFmacOS(title: title, items: itemsData, vehicleId: vehicleId, category: category, checklistDescription: checklistDescription, checklistNotes: checklistNotes, completionLog: completionLog, headerBgHex: headerBgHex, headerFgHex: headerFgHex, style: style)
 			#else
-			let data = pdfReportCheckListItems.generatePDFiOS(title: title, items: itemsData, vehicleId: vehicleId, category: category, checklistDescription: checklistDescription, checklistNotes: checklistNotes, completionLog: completionLog, headerBgHex: headerBgHex, headerFgHex: headerFgHex)
+			let data = pdfReportCheckListItems.generatePDFiOS(title: title, items: itemsData, vehicleId: vehicleId, category: category, checklistDescription: checklistDescription, checklistNotes: checklistNotes, completionLog: completionLog, headerBgHex: headerBgHex, headerFgHex: headerFgHex, style: style)
 			#endif
 			
 			await MainActor.run {
@@ -287,8 +311,8 @@ struct pdfReportCheckListItems: View {
 		}
 		return a < 0.05 ? fallback : NSColor(red: r, green: g, blue: b, alpha: a)
 	}
-	nonisolated private static func generatePDFmacOS(title: String, items: [CheckListItemData], vehicleId: String, category: String, checklistDescription: String, checklistNotes: String, completionLog: [Date], headerBgHex: String, headerFgHex: String) -> Data? {
-		let pageSize = CGSize(width: 612, height: 792) // US Letter
+	nonisolated private static func generatePDFmacOS(title: String, items: [CheckListItemData], vehicleId: String, category: String, checklistDescription: String, checklistNotes: String, completionLog: [Date], headerBgHex: String, headerFgHex: String, style: CheckListPDFStyle) -> Data? {
+		let pageSize = CGSize(width: CGFloat(style.reportWidthInches * 72), height: 792) // width adjustable, US Letter height
 		let marginTop: CGFloat = 50
 		let marginLeft: CGFloat = 50
 		let marginBottom: CGFloat = 50
@@ -299,9 +323,11 @@ struct pdfReportCheckListItems: View {
 		var currentY: CGFloat = marginTop
 		
 		// Title with configurable background
-		let titleHeight: CGFloat = 30
+		let titleHeight: CGFloat = style.headerFontSize + 12
 		let titleBgColor = nsColorFromHex(headerBgHex, fallback: .systemBlue)
 		let titleFgColor = nsColorFromHex(headerFgHex, fallback: .white)
+		let itemColor = nsColorFromHex(style.itemColorHex, fallback: .black)
+		let subItemColor = nsColorFromHex(style.subItemColorHex, fallback: .black)
 		pages[pages.count - 1].append(PDFElement(
 			text: nil,
 			font: nil,
@@ -311,7 +337,7 @@ struct pdfReportCheckListItems: View {
 		))
 		pages[pages.count - 1].append(PDFElement(
 			text: title,
-			font: NSFont.boldSystemFont(ofSize: 18),
+			font: NSFont.boldSystemFont(ofSize: style.headerFontSize),
 			color: titleFgColor,
 			backgroundColor: nil,
 			frame: CGRect(x: marginLeft + 10, y: currentY + 5, width: contentWidth - 20, height: titleHeight - 10)
@@ -319,10 +345,10 @@ struct pdfReportCheckListItems: View {
 		currentY += titleHeight + 10
 		
 		// Checklist info
-		var infoLines = [
-			"\(Vertical.current.assetSingular): \(vehicleId)",
-			"Description: \(checklistDescription)"
-		]
+		var infoLines: [String] = []
+		if !checklistDescription.isEmpty {
+			infoLines.append(checklistDescription)
+		}
 		if !checklistNotes.isEmpty {
 			infoLines.append("Notes: \(checklistNotes)")
 		}
@@ -379,7 +405,7 @@ struct pdfReportCheckListItems: View {
 			let itemText = "\(checkmark) \(item.itemName)"
 			
 			// Parent item with bold font if it has sub-items
-			let itemFont = item.hasSubItems ? NSFont.boldSystemFont(ofSize: 11) : NSFont.systemFont(ofSize: 11)
+			let itemFont = (item.hasSubItems || style.itemBold) ? NSFont.boldSystemFont(ofSize: style.itemFontSize) : NSFont.systemFont(ofSize: style.itemFontSize)
 			
 			// Calculate actual height needed for item text (dynamic based on content)
 			let itemAttributes: [NSAttributedString.Key: Any] = [.font: itemFont]
@@ -429,7 +455,7 @@ struct pdfReportCheckListItems: View {
 			pages[pages.count - 1].append(PDFElement(
 				text: itemText,
 				font: itemFont,
-				color: item.itemCompleted ? .gray : .black,
+				color: item.itemCompleted ? .gray : itemColor,
 				backgroundColor: nil,
 				frame: CGRect(x: marginLeft + 5, y: currentY + 2, width: contentWidth - 10, height: itemHeight)
 			))
@@ -467,7 +493,7 @@ struct pdfReportCheckListItems: View {
 				let subItemText = "\(subCheckmark) \(subItem.itemName)"
 				
 				// Calculate actual height needed for sub-item text
-				let subItemFont = NSFont.systemFont(ofSize: 10)
+				let subItemFont = style.subItemBold ? NSFont.boldSystemFont(ofSize: style.subItemFontSize) : NSFont.systemFont(ofSize: style.subItemFontSize)
 				let subItemAttributes: [NSAttributedString.Key: Any] = [.font: subItemFont]
 				let subItemTextSize = (subItemText as NSString).boundingRect(
 					with: CGSize(width: contentWidth - 40, height: .greatestFiniteMagnitude),
@@ -515,7 +541,7 @@ struct pdfReportCheckListItems: View {
 				pages[pages.count - 1].append(PDFElement(
 					text: subItemText,
 					font: subItemFont,
-					color: subItem.itemCompleted ? .gray : .black,
+					color: subItem.itemCompleted ? .gray : subItemColor,
 					backgroundColor: nil,
 					frame: CGRect(x: marginLeft + 35, y: currentY + 2, width: contentWidth - 40, height: subItemHeight)
 				))
@@ -550,7 +576,7 @@ struct pdfReportCheckListItems: View {
 		}
 		
 		// Add completion log if there are any completion dates (after all items)
-		if !completionLog.isEmpty {
+		if style.showCompletionHistory && !completionLog.isEmpty {
 			currentY += 10 // Extra spacing before completion log
 			
 			let dateFormatter = DateFormatter()
@@ -616,8 +642,8 @@ struct pdfReportCheckListItems: View {
 		}
 		return a < 0.05 ? fallback : UIColor(red: r, green: g, blue: b, alpha: a)
 	}
-	nonisolated private static func generatePDFiOS(title: String, items: [CheckListItemData], vehicleId: String, category: String, checklistDescription: String, checklistNotes: String, completionLog: [Date], headerBgHex: String, headerFgHex: String) -> Data? {
-		let pageSize = CGSize(width: 612, height: 792)
+	nonisolated private static func generatePDFiOS(title: String, items: [CheckListItemData], vehicleId: String, category: String, checklistDescription: String, checklistNotes: String, completionLog: [Date], headerBgHex: String, headerFgHex: String, style: CheckListPDFStyle) -> Data? {
+		let pageSize = CGSize(width: CGFloat(style.reportWidthInches * 72), height: 792)
 		let margins = UIEdgeInsets(top: 50, left: 50, bottom: 50, right: 50)
 		let contentWidth = pageSize.width - margins.left - margins.right
 		
@@ -625,9 +651,11 @@ struct pdfReportCheckListItems: View {
 		var currentY: CGFloat = margins.top
 		
 		// Title with configurable background
-		let titleHeight: CGFloat = 30
+		let titleHeight: CGFloat = style.headerFontSize + 12
 		let titleBgColor = uiColorFromHex(headerBgHex, fallback: .systemBlue)
 		let titleFgColor = uiColorFromHex(headerFgHex, fallback: .white)
+		let itemColor = uiColorFromHex(style.itemColorHex, fallback: .black)
+		let subItemColor = uiColorFromHex(style.subItemColorHex, fallback: .black)
 		pages[pages.count - 1].append(PDFElement(
 			text: nil,
 			font: nil,
@@ -637,7 +665,7 @@ struct pdfReportCheckListItems: View {
 		))
 		pages[pages.count - 1].append(PDFElement(
 			text: title,
-			font: UIFont.boldSystemFont(ofSize: 18),
+			font: UIFont.boldSystemFont(ofSize: style.headerFontSize),
 			color: titleFgColor,
 			backgroundColor: nil,
 			frame: CGRect(x: margins.left + 10, y: currentY + 5, width: contentWidth - 20, height: titleHeight - 10)
@@ -645,10 +673,10 @@ struct pdfReportCheckListItems: View {
 		currentY += titleHeight + 10
 		
 		// Checklist info
-		var infoLines = [
-			"\(Vertical.current.assetSingular): \(vehicleId)",
-			"Description: \(checklistDescription)"
-		]
+		var infoLines: [String] = []
+		if !checklistDescription.isEmpty {
+			infoLines.append(checklistDescription)
+		}
 		if !checklistNotes.isEmpty {
 			infoLines.append("Notes: \(checklistNotes)")
 		}
@@ -705,7 +733,7 @@ struct pdfReportCheckListItems: View {
 			let itemText = "\(checkmark) \(item.itemName)"
 			
 			// Parent item with bold font if it has sub-items
-			let itemFont = item.hasSubItems ? UIFont.boldSystemFont(ofSize: 11) : UIFont.systemFont(ofSize: 11)
+			let itemFont = (item.hasSubItems || style.itemBold) ? UIFont.boldSystemFont(ofSize: style.itemFontSize) : UIFont.systemFont(ofSize: style.itemFontSize)
 			
 			// Calculate actual height needed for item text (dynamic based on content)
 			let itemAttributes: [NSAttributedString.Key: Any] = [.font: itemFont]
@@ -755,7 +783,7 @@ struct pdfReportCheckListItems: View {
 			pages[pages.count - 1].append(PDFElement(
 				text: itemText,
 				font: itemFont,
-				color: item.itemCompleted ? .gray : .black,
+				color: item.itemCompleted ? .gray : itemColor,
 				backgroundColor: nil,
 				frame: CGRect(x: margins.left + 5, y: currentY + 2, width: contentWidth - 10, height: itemHeight)
 			))
@@ -793,7 +821,7 @@ struct pdfReportCheckListItems: View {
 				let subItemText = "\(subCheckmark) \(subItem.itemName)"
 				
 				// Calculate actual height needed for sub-item text
-				let subItemFont = UIFont.systemFont(ofSize: 10)
+				let subItemFont = style.subItemBold ? UIFont.boldSystemFont(ofSize: style.subItemFontSize) : UIFont.systemFont(ofSize: style.subItemFontSize)
 				let subItemAttributes: [NSAttributedString.Key: Any] = [.font: subItemFont]
 				let subItemTextSize = (subItemText as NSString).boundingRect(
 					with: CGSize(width: contentWidth - 40, height: .greatestFiniteMagnitude),
@@ -841,7 +869,7 @@ struct pdfReportCheckListItems: View {
 				pages[pages.count - 1].append(PDFElement(
 					text: subItemText,
 					font: subItemFont,
-					color: subItem.itemCompleted ? .gray : .black,
+					color: subItem.itemCompleted ? .gray : subItemColor,
 					backgroundColor: nil,
 					frame: CGRect(x: margins.left + 35, y: currentY + 2, width: contentWidth - 40, height: subItemHeight)
 				))
@@ -876,7 +904,7 @@ struct pdfReportCheckListItems: View {
 		}
 		
 		// Add completion log if there are any completion dates (after all items)
-		if !completionLog.isEmpty {
+		if style.showCompletionHistory && !completionLog.isEmpty {
 			currentY += 10 // Extra spacing before completion log
 			
 			let dateFormatter = DateFormatter()

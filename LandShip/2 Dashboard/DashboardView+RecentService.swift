@@ -15,9 +15,8 @@ extension DashboardView {
 		let sort = [SortDescriptor(\ServiceRecords1.mxDate, order: .reverse),
 								SortDescriptor(\.updatedAt, order: .reverse)]
 		var fd = FetchDescriptor<ServiceRecords1>(sortBy: sort)
-		if let ids = scopeIds {
-			fd.predicate = #Predicate<ServiceRecords1> { ids.contains($0.vehicleId) }
-		}
+		let activeIds = scopedVehicles.filter { !$0.inactive }.map(\.name)
+		fd.predicate = #Predicate<ServiceRecords1> { activeIds.contains($0.vehicleId) }
 		fd.fetchLimit = limit
 		do {
 			let recs = try modelContext.fetch(fd)

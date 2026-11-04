@@ -24,7 +24,9 @@ struct HelpView: View {
 		case setupSystems
 		case setupVendors
 		case setupSettings
-		case dataManagementBackupRestore
+		case dataManagementSync
+			case dataManagementReports
+			case dataManagementBackupRestore
 		case releaseNotes
 		case support
 
@@ -46,7 +48,9 @@ struct HelpView: View {
 			case .setupSystems: return OnboardingCopy.Setup_Systems.title
 			case .setupVendors: return OnboardingCopy.Setup_Vendors.title
 			case .setupSettings: return OnboardingCopy.Setup_Settings.title
-			case .dataManagementBackupRestore: return OnboardingCopy.DataManagement_BackupRestore.title
+			case .dataManagementSync: return OnboardingCopy.DataManagement_Sync.title
+				case .dataManagementReports: return OnboardingCopy.DataManagement_Reports.title
+				case .dataManagementBackupRestore: return OnboardingCopy.DataManagement_BackupRestore.title
 			case .releaseNotes: return "What's New"
 			case .support: return "Support"
 			}
@@ -65,6 +69,9 @@ struct HelpView: View {
 							.font(.subheadline)
 							.foregroundStyle(.secondary)
 					}
+
+					ChangeLegend()
+						.padding(.horizontal, -16)
 
 					// Table of Contents
 					VStack(alignment: .leading, spacing: 8) {
@@ -302,7 +309,33 @@ struct HelpView: View {
 					)
 					.id(SectionID.setupSettings)
 
-					// Data Management - Backup / Restore
+					// Data Management - iCloud Sync
+						HelpSectionView(
+							title: OnboardingCopy.DataManagement_Sync.title,
+							systemImage: OnboardingCopy.DataManagement_Sync.systemImage,
+							sections: [
+								(OnboardingCopy.DataManagement_Sync.header1, OnboardingCopy.DataManagement_Sync.message1),
+								(OnboardingCopy.DataManagement_Sync.header2, OnboardingCopy.DataManagement_Sync.message2),
+								(OnboardingCopy.DataManagement_Sync.header3, OnboardingCopy.DataManagement_Sync.message3),
+								(OnboardingCopy.DataManagement_Sync.header4, OnboardingCopy.DataManagement_Sync.message4)
+							]
+						)
+						.id(SectionID.dataManagementSync)
+
+						// Reports & Export
+						HelpSectionView(
+							title: OnboardingCopy.DataManagement_Reports.title,
+							systemImage: OnboardingCopy.DataManagement_Reports.systemImage,
+							sections: [
+								(OnboardingCopy.DataManagement_Reports.header1, OnboardingCopy.DataManagement_Reports.message1),
+								(OnboardingCopy.DataManagement_Reports.header2, OnboardingCopy.DataManagement_Reports.message2),
+								(OnboardingCopy.DataManagement_Reports.header3, OnboardingCopy.DataManagement_Reports.message3),
+								(OnboardingCopy.DataManagement_Reports.header4, OnboardingCopy.DataManagement_Reports.message4)
+							]
+						)
+						.id(SectionID.dataManagementReports)
+
+						// Data Management - Backup / Restore
 					HelpSectionView(
 						title: OnboardingCopy.DataManagement_BackupRestore.title,
 						systemImage: OnboardingCopy.DataManagement_BackupRestore.systemImage,
@@ -384,9 +417,9 @@ private struct HelpSectionView: View {
 			}
 			ForEach(Array(sections.enumerated()), id: \.offset) { _, pair in
 				VStack(alignment: .leading, spacing: 4) {
-					Text(pair.0)
+					ChangeMarkedText(pair.0)
 						.font(.subheadline).bold()
-					Text(pair.1)
+					ChangeMarkedText(pair.1)
 				}
 				.padding(.top, 4)
 			}

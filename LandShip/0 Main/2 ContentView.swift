@@ -1636,6 +1636,7 @@ private extension ContentView {
 private struct DebugToolsView: View {
 	@Environment(\.dismiss) private var dismiss
 	@Environment(\.openURL) private var openURL
+	@Environment(\.modelContext) private var modelContext
 	
 	private var bundleID: String { Bundle.main.bundleIdentifier ?? "(unknown)" }
 	private var version: String { AppInfo.version }
@@ -1652,6 +1653,8 @@ private struct DebugToolsView: View {
 
 	@State private var logsText: String = InAppLogger.shared.joined()
 	@State private var showingResetConfirmation = false
+	@State private var isBackingUpForReset = false
+	@State private var resetErrorMessage: String?
 #if !os(macOS)
 	@State private var shareItem: LogShareItem?
 #endif
@@ -1753,14 +1756,26 @@ private struct DebugToolsView: View {
 
 				CloudKitSyncStatusSection()
 
+#if DEBUG
+				CloudKitSchemaToolSection()
+#endif
+
 				Section("Troubleshooting") {
 					Button(role: .destructive) {
 						showingResetConfirmation = true
 					} label: {
-						Label("Reset Local Store", systemImage: "trash")
+						if isBackingUpForReset {
+							HStack {
+								ProgressView().controlSize(.small)
+								Text("Backing up before reset…")
+							}
+						} else {
+							Label("Reset Local Store", systemImage: "trash")
+						}
 					}
-					.help("Deletes Documents and Application Support, then exits. Use to simulate a clean reinstall.")
-					Text("Deletes every local record on **this device** and quits the app. On next launch, everything re-downloads fresh from iCloud. Use this to clear a stuck sync state — for example, after seeing the sync-failure banner or a \"partialFailure\" in the log above.\n\n⚠️ Any change made on this device that hasn't synced to iCloud yet (check \"Recent App Logs\" above for a recent ✅ EXPORT succeeded) will be permanently lost. Data already in iCloud is not affected and will come back after reset.")
+					.disabled(isBackingUpForReset)
+					.help("Backs up, then deletes the local database and exits. Use to simulate a clean reinstall.")
+					Text("Deletes every local record on **this device** and quits the app. On next launch, everything re-downloads fresh from iCloud. A backup is made first and kept in Manage Auto-Backups.\n\n⚠️ Changes made on this device that haven't uploaded to iCloud yet won't come back from iCloud after a reset. If the sync popup says an upload is blocked, don't reset — contact support instead; your data is safe on this device until it's resolved.")
 						.font(.footnote)
 						.foregroundStyle(.secondary)
 				}
@@ -1796,12 +1811,23 @@ private struct DebugToolsView: View {
 				isPresented: $showingResetConfirmation,
 				titleVisibility: .visible
 			) {
-				Button("Delete Local Data & Quit", role: .destructive) {
+				Button("Back Up, Then Reset & Quit") {
+					backUpThenReset()
+				}
+				Button("Reset Without Backup", role: .destructive) {
 					resetLocalStoreAndExit()
 				}
 				Button("Cancel", role: .cancel) {}
 			} message: {
-				Text("This deletes every local record on this device and quits the app. Anything not yet synced to iCloud will be permanently lost. Data already in iCloud is unaffected and will re-download on next launch.")
+				Text("This deletes every local record on this device and quits the app. Data already in iCloud re-downloads on next launch, but anything not yet uploaded won't. Backing up first keeps a copy in Manage Auto-Backups.")
+			}
+			.alert("Couldn\u{2019}t Back Up", isPresented: Binding(
+				get: { resetErrorMessage != nil },
+				set: { if !$0 { resetErrorMessage = nil } }
+			)) {
+				Button("OK", role: .cancel) {}
+			} message: {
+				Text("Nothing was deleted. \(resetErrorMessage ?? "")")
 			}
 			#if !os(macOS)
 			.sheet(item: $shareItem) { item in
@@ -1866,6 +1892,30 @@ private struct DebugToolsView: View {
 		#endif
 	}
 	
+	/// Makes a full backup (kept in Documents/Backups, which the reset preserves) and only
+	/// then resets. If the backup fails, nothing is deleted.
+	private func backUpThenReset() {
+		guard !isBackingUpForReset else { return }
+		isBackingUpForReset = true
+		InAppLogger.shared.log("Backing up before reset")
+		Task {
+			do {
+				let mediaSnapshots = try BackupService.collectMediaSnapshots(context: modelContext)
+				let succeeded = await AutoBackupService.run(mediaSnapshots: mediaSnapshots)
+				isBackingUpForReset = false
+				guard succeeded else {
+					resetErrorMessage = "The backup could not be written."
+					return
+				}
+				InAppLogger.shared.log("Pre-reset backup complete")
+				resetLocalStoreAndExit()
+			} catch {
+				isBackingUpForReset = false
+				resetErrorMessage = error.localizedDescription
+			}
+		}
+	}
+
 	private func resetLocalStoreAndExit() {
 		let fm = FileManager.default
 		
@@ -1882,9 +1932,13 @@ private struct DebugToolsView: View {
 			}
 		}
 		
-		// Remove Documents and Application Support contents
+		// Remove Documents (except the Backups folder, so a pre-reset backup survives)
+		// and Application Support.
 		if let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first {
-			removeIfExists(docs)
+			let contents = (try? fm.contentsOfDirectory(at: docs, includingPropertiesForKeys: nil)) ?? []
+			for item in contents where item.lastPathComponent != AutoBackupService.backupsFolderName {
+				removeIfExists(item)
+			}
 		}
 		if let appSup = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
 			removeIfExists(appSup)

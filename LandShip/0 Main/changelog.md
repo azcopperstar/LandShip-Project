@@ -4,7 +4,14 @@ Send suggestions for features & improvements to: [info@aeronauticaltrax.com](mai
 
 ----------------------------------
 ----------------------------------
-Version: 2026.12.01 Build: 141
+Version: 2026.11.06 Build: 148
+
+ADDED
+
+## Help & Getting Started
+- Change bars: lines that are new or updated in Help and Getting Started now show a thin accent bar in the margin, with a "New or updated" key at the top of each screen.
+- iCloud Sync section: explains the sync status line, the activity popup, what each status means, and what to do about a sync warning.
+- Reports & Export section: covers PDF reports, Export CSV, and the reports specific to each app.
 
 ADDED
 
@@ -19,20 +26,54 @@ ADDED
 - Sync status line: a small line under the sidebar logo shows whether iCloud is idle, uploading, downloading, paused or has failed, with the time of the last successful sync.
 - Sync activity popup: tap the status line for a live clock and a scrollable log of recent uploads, downloads and problems, each showing how long ago it happened. The log is kept between launches.
 - Email Developer from the popup: copies the full sync log and opens a message to support with the version, sync state and latest entries. Copy Log and Clear Log are there too.
+- Blocked uploads are explained: if one item or an iCloud-side problem is holding up your uploads, the app now says so (naming the record or field) and tells you your data is safe on the device, instead of showing a generic failure.
 
 ## Vehicles
 - Fluid brand: each fluid entry now has a Brand / Part field. Pick from the parts for that vehicle (plus any marked All Vehicles) or enter a new name, with an option to save the new name as a part for that vehicle.
+- Service Intervals: track the recommended interval for each service task (oil change, tire rotation, etc.) in distance, hours and/or months, shown in a grid on the vehicle. Service names are user-definable, and distance uses your own unit from Settings.
+- Fluids and parts per service: each service interval can list the fluids it needs (with quantities from Fluids Used) and the parts it needs, picked from this vehicle's fluids and parts (plus any marked All Vehicles).
+- Fluids and intervals on the report: the Vehicles PDF report now lists each vehicle's Fluids Used and Service Intervals in the Capacities & Tires column.
+
+## Checklists
+- PDF report styling: set the header font size, item and sub-item font size, bold and text color for each checklist's PDF report, all from Edit Checklist.
+- Report page width: choose the PDF page width from 3 to 17 inches to fit your needs; items wrap to the new width.
+- Completion history option: choose whether the list of times completed is printed at the end of the report.
+- Tips on an info button: the checklist list now keeps its how-to tips behind an info icon, like the checklist items screen, shown as a small popup on iPhone.
 
 FIXED
 
+## iCloud Sync
+- Harmless delays no longer look like failures: when the system postpones a sync (for example in Low Power Mode), it is now logged as "deferred" and retried automatically, without the failure banner.
+
 ## Vehicles
 - Renaming a vehicle keeps its data linked: fluids, airworthiness directives, inspection cycles, component times, haul-outs, surveys, pilot logbook and sea service entries now follow the new name when you choose to update linked records.
+- Renaming a part or fluid keeps service intervals linked: renaming a part now also updates fluid brands and service interval parts, and changing a fluid's component or type offers to update the service intervals that use it.
+
+## Checklists
+- Renaming a checklist no longer detaches its items: its items now always follow the new name, and the "update linked records" prompt is gone.
+- Edit Checklist on Mac: the form now scrolls, labels are no longer cut off, long descriptions wrap, the Notes box is smaller, and the title shows the checklist name.
 
 CHANGED
+
+## Help & Getting Started
+- Brought up to date: Dashboard customization and the optional cards, Fluids Used and Service Intervals, Linked Records, Parts categories and inventory, Sub Service Items, All Vehicles items, the new Settings options, checklist report styling, and the Backup warnings file.
+- Updated quick start: the walkthrough is now 11 steps and adds date/time format, service intervals, Dashboard customization and CSV export.
+
+## Vehicles
+- Model year goes back to 1920: the Model Year picker on Edit Vehicle now starts at 1920 instead of 1980, for classic and vintage vehicles.
 
 ## iCloud Sync
 - Gentler when iCloud slows us down: if iCloud asks the app to wait, the app now pauses its own background saves and shows "Paused by iCloud" instead of counting it as a sync failure.
 - Restore saves in smaller batches: restoring a backup now writes records in chunks of 200, which is easier on iCloud when the data uploads afterward.
+- Reset Local Store backs up first: Debug Tools now makes a full backup (kept in Manage Auto-Backups) before deleting local data, and cancels the reset if the backup fails. The reset no longer deletes existing backups.
+- Sync warnings say not to reset: when an upload is blocked, the banner now advises contacting support rather than resetting or reinstalling, since that would discard changes that haven't uploaded.
+
+## Checklists
+- Cleaner PDF header: the vehicle line and the "Description:" label are removed from the report; the description prints as plain text.
+
+## Dashboard
+- Inactive vehicles hidden from service cards: Usage Since Last Service, Fleet Maintenance Status (and System Hotlist), Next Service Due and Recently Completed Service no longer include vehicles marked inactive.
+- iPad uses one column again: dashboard cards stack in a single column instead of being split across two.
 
 ----------------------------------
 ----------------------------------

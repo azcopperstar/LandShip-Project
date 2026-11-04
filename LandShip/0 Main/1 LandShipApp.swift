@@ -392,15 +392,34 @@ private struct SyncFailureBanner: View {
 
 	private static let supportAddress = "info@aeronauticaltrax.com"
 
+	private var state: CloudKitSyncState { .shared }
+
 	private var supportMailURL: URL? {
 		var components = URLComponents()
 		components.scheme = "mailto"
 		components.path = Self.supportAddress
+		var body = "iCloud sync has failed repeatedly on this device.\n\nMost recent error:\n\(lastFailureSummary)"
+		if let detail = state.blockedDetail {
+			body += "\n\nDiagnosis:\n\(detail)"
+		}
 		components.queryItems = [
 			URLQueryItem(name: "subject", value: "\(AppInfo.displayName) — iCloud sync isn't working"),
-			URLQueryItem(name: "body", value: "iCloud sync has failed repeatedly on this device.\n\nMost recent error:\n\(lastFailureSummary)")
+			URLQueryItem(name: "body", value: body)
 		]
 		return components.url
+	}
+
+	private var title: String {
+		state.isUploadBlocked ? "Some changes can\u{2019}t upload to iCloud yet" : "iCloud sync isn't working on this device"
+	}
+
+	/// A blocked upload is a problem on our side (or one stuck item), not something a
+	/// reset or reinstall fixes — and a reset would discard the changes that can't upload.
+	private var message: String {
+		if state.isUploadBlocked {
+			return "Your data is safe on this device. Please contact support and avoid resetting or reinstalling the app until this is resolved — doing so would discard the changes that haven\u{2019}t uploaded."
+		}
+		return "Your changes are saved here but may not be backed up to iCloud. Try quitting and reopening the app; if this continues, contact support."
 	}
 
 	var body: some View {
@@ -408,9 +427,9 @@ private struct SyncFailureBanner: View {
 			HStack(alignment: .top, spacing: 8) {
 				Image(systemName: "exclamationmark.icloud").imageScale(.medium).foregroundStyle(.orange)
 				VStack(alignment: .leading, spacing: 2) {
-					Text("iCloud sync isn't working on this device")
+					Text(title)
 						.font(.callout.weight(.semibold))
-					Text("Your changes are saved here but may not be backed up to iCloud. Try quitting and reopening the app; if this continues, contact support.")
+					Text(message)
 						.font(.caption)
 						.foregroundStyle(.secondary)
 					if let supportMailURL {
@@ -516,7 +535,8 @@ private struct RootStartupView: View {
 						if isLocalOnly {
 							LocalOnlyBanner()
 								.transition(.move(edge: .top).combined(with: .opacity))
-						} else if consecutiveCloudKitFailures >= Self.syncFailureBannerThreshold {
+						} else if CloudKitSyncState.shared.isUploadBlocked
+									|| consecutiveCloudKitFailures >= Self.syncFailureBannerThreshold {
 							SyncFailureBanner()
 								.transition(.move(edge: .top).combined(with: .opacity))
 						}
@@ -789,10 +809,6 @@ final class CloudKitSyncMonitor: @unchecked Sendable {
 			return
 		}
 
-		if let operation {
-			MainActor.assumeIsolated { CloudKitSyncState.shared.failed(operation, error: error) }
-		}
-
 		// Rate limiting is CloudKit asking us to slow down, not a broken pipeline.
 		// NSPersistentCloudKitContainer reschedules the work itself after the wait, so
 		// it is recorded in CloudKitSyncState (which pauses our own writes) but kept out
@@ -800,6 +816,7 @@ final class CloudKitSyncMonitor: @unchecked Sendable {
 		if let wait = CloudKitSyncState.retryAfter(for: error) {
 			logger.notice("⏳ CloudKit \(kind, privacy: .public) throttled — backing off \(Int(wait), privacy: .public)s")
 			MainActor.assumeIsolated {
+				if let operation { CloudKitSyncState.shared.failed(operation, error: error) }
 				SyncActivityLog.shared.record(.throttled, operation: operation?.rawValue ?? kind, message: "Paused by iCloud; retrying in about \(Int(wait))s", at: endDate)
 			}
 			return
@@ -812,6 +829,9 @@ final class CloudKitSyncMonitor: @unchecked Sendable {
 		// Logging it as a failure buries real signal, so it gets a quieter log line instead.
 		if Self.isBenignPCSNoise(error) {
 			logger.info("ℹ️ CloudKit \(kind, privacy: .public) reported benign PCS key-rotation noise (_pcs_data BAD_REQUEST) — no action needed")
+			if let operation {
+				MainActor.assumeIsolated { CloudKitSyncState.shared.finishedWithoutResult(operation) }
+			}
 			return
 		}
 
@@ -822,6 +842,7 @@ final class CloudKitSyncMonitor: @unchecked Sendable {
 		if let reason = Self.benignConnectivityReason(error) {
 			logger.info("ℹ️ CloudKit \(kind, privacy: .public) deferred (\(reason, privacy: .public)) — will retry automatically")
 			MainActor.assumeIsolated {
+				if let operation { CloudKitSyncState.shared.finishedWithoutResult(operation) }
 				SyncActivityLog.shared.record(.deferred, operation: operation?.rawValue ?? kind, message: "Deferred: \(reason)", at: endDate)
 			}
 			return
@@ -831,7 +852,15 @@ final class CloudKitSyncMonitor: @unchecked Sendable {
 		print("[LandShip] \(message)")
 		logger.error("\(message, privacy: .public)")
 		MainActor.assumeIsolated {
-			SyncActivityLog.shared.record(.failure, operation: operation?.rawValue ?? kind, message: error.localizedDescription, at: endDate)
+			if let operation { CloudKitSyncState.shared.failed(operation, error: error) }
+			let diagnosis = CloudKitSyncState.diagnose(error)
+			var note = error.localizedDescription
+			if let field = diagnosis.schemaField, let type = diagnosis.schemaRecordType {
+				note += " — \(type).\(field) is missing from the production schema"
+			} else if let culprit = diagnosis.culprits.sorted().first {
+				note += " — record \(culprit)"
+			}
+			SyncActivityLog.shared.record(.failure, operation: operation?.rawValue ?? kind, message: note, at: endDate)
 		}
 
 		let detail = Self.detailLines(for: error)
@@ -861,6 +890,10 @@ final class CloudKitSyncMonitor: @unchecked Sendable {
 	/// signed in, or the account is momentarily unavailable — rather than the server or
 	/// this app having done anything wrong.
 	private static func benignConnectivityReason(_ error: Error) -> String? {
+		// The system postponing the work (Low Power Mode, thermal state, no good window) —
+		// NSCocoaErrorDomain 134419, surfaced as "deferred by the system". It retries on its own.
+		if CloudKitSyncState.diagnose(error).deferredBySystem { return "postponed by the system" }
+
 		guard let ckError = error as? CKError else { return nil }
 
 		func reason(for code: CKError.Code) -> String? {

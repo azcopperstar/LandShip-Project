@@ -193,6 +193,9 @@ struct EditVehicle: View {
 	@State private var fluidsList: [VehicleFluid] = []
 	@State private var fluidToEdit: VehicleFluid? = nil
 	@State private var showingAddFluid: Bool = false
+	@State private var serviceIntervalsList: [VehicleServiceInterval] = []
+	@State private var serviceIntervalToEdit: VehicleServiceInterval? = nil
+	@State private var showingAddServiceInterval: Bool = false
 	@State private var numberOfEngines: Int = 1
 	@State private var showingRegulatoryReport: Bool = false
 
@@ -533,7 +536,7 @@ struct EditVehicle: View {
 								.textLabelModified()
 							Picker("", selection: $year) {
 								let year:Int = Calendar.current.component(.year, from: Date()) + 1
-								ForEach((1980...year).reversed(), id: \.self) {
+								ForEach((1920...year).reversed(), id: \.self) {
 									Text(verbatim: "\($0)").tag($0)
 								}
 							}
@@ -799,6 +802,49 @@ struct EditVehicle: View {
 									Spacer()
 									Button {
 										fluidToEdit = fl
+									} label: {
+										Image(systemName: "pencil.circle").imageScale(.large)
+									}
+									.buttonStyle(.plain)
+								}
+								.padding(.vertical, 4)
+								Divider()
+							}
+						}
+					}
+				}
+
+				CardView {
+					VStack {
+						HStack {
+							SectionText(label: "SERVICE INTERVALS")
+							Spacer()
+							Button {
+								guard entitlements.requestCreate(VehicleServiceInterval.self, in: modelContext) else { return }
+								showingAddServiceInterval = true
+							} label: {
+								Image(systemName: "plus.capsule")
+							}
+						}
+						Text("Track the recommended service interval (distance, hours and/or months) for each service task, such as oil changes or tire rotations.")
+							.font(.caption)
+							.foregroundStyle(.secondary)
+						if serviceIntervalsList.isEmpty {
+							Text("No service intervals recorded.")
+								.font(.subheadline)
+								.foregroundStyle(.secondary)
+						} else {
+							ForEach(serviceIntervalsList) { si in
+								HStack(alignment: .top) {
+									VStack(alignment: .leading, spacing: 2) {
+										Text(si.serviceName).font(.subheadline).bold()
+										Text(si.intervalSummary(distanceUnit: unit(UnitIndex.distance)).isEmpty ? "No interval set" : si.intervalSummary(distanceUnit: unit(UnitIndex.distance)))
+											.font(.caption).foregroundStyle(.secondary)
+										serviceIntervalLinks(si)
+									}
+									Spacer()
+									Button {
+										serviceIntervalToEdit = si
 									} label: {
 										Image(systemName: "pencil.circle").imageScale(.large)
 									}
@@ -1437,6 +1483,7 @@ struct EditVehicle: View {
 				loadInspectionCycles()
 				loadComponentTimes()
 				loadFluids()
+				loadServiceIntervals()
 				loadInstalledParts()
 				loadHaulOutRecords()
 				loadSurveyRecords()
@@ -1485,6 +1532,12 @@ struct EditVehicle: View {
 			}
 			.sheet(item: $fluidToEdit, onDismiss: loadFluids) { fl in
 				EditVehicleFluid(vehicleId: dataSet.name, fluid: fl)
+			}
+			.sheet(isPresented: $showingAddServiceInterval, onDismiss: loadServiceIntervals) {
+				EditVehicleServiceInterval(vehicleId: dataSet.name)
+			}
+			.sheet(item: $serviceIntervalToEdit, onDismiss: loadServiceIntervals) { si in
+				EditVehicleServiceInterval(vehicleId: dataSet.name, interval: si)
 			}
 			.sheet(isPresented: $showingAddHaulOut, onDismiss: loadHaulOutRecords) {
 				EditHaulOutRecord(vehicleId: dataSet.name)
@@ -1741,6 +1794,56 @@ struct EditVehicle: View {
 									.fixedSize(horizontal: false, vertical: true)
 									Text("\(fl.quantityRequired.formatted(.number.precision(.fractionLength(0...2)))) \(fl.quantityUnit)")
 										.font(.subheadline.monospacedDigit())
+								}
+							}
+						}
+						.frame(maxWidth: .infinity, alignment: .trailing)
+					}
+					}
+				}
+
+				// Hidden when no service intervals were recorded
+				if !serviceIntervalsList.isEmpty {
+					CardView {
+					VStack {
+						SectionText(label: "SERVICE INTERVALS")
+						// Right-justified columns like Fluids Used: service, interval, then the fluids
+						// (with quantities) and parts that service needs.
+						Grid(alignment: .topTrailing, horizontalSpacing: 12, verticalSpacing: 6) {
+							GridRow {
+								Text("Service")
+								Text("Interval")
+								Text("Fluids / Parts")
+							}
+							.font(.caption2.weight(.semibold))
+							.foregroundStyle(.secondary)
+							.multilineTextAlignment(.trailing)
+							Divider().gridCellUnsizedAxes(.horizontal)
+							ForEach(serviceIntervalsList) { si in
+								let siFluids = si.linkedFluids(in: fluidsList)
+								let siSummary = si.intervalSummary(distanceUnit: unit(UnitIndex.distance))
+								GridRow {
+									Text(si.serviceName)
+										.font(.subheadline).bold()
+										.multilineTextAlignment(.trailing)
+										.fixedSize(horizontal: false, vertical: true)
+									Text(siSummary.isEmpty ? "—" : siSummary)
+										.font(.subheadline)
+										.multilineTextAlignment(.trailing)
+										.fixedSize(horizontal: false, vertical: true)
+									VStack(alignment: .trailing, spacing: 1) {
+										ForEach(siFluids) { fl in
+											Text("\(fl.fluidType)  \(fl.quantityRequired.formatted(.number.precision(.fractionLength(0...2)))) \(fl.quantityUnit)")
+												.font(.subheadline)
+											if !fl.fluidBrand.isEmpty {
+												Text(fl.fluidBrand).font(.caption).foregroundStyle(.secondary)
+											}
+										}
+										ForEach(si.linkedPartNames, id: \.self) { part in
+											Text(part).font(.caption).foregroundStyle(.secondary)
+										}
+									}
+									.multilineTextAlignment(.trailing)
 								}
 							}
 						}
@@ -2300,6 +2403,7 @@ struct EditVehicle: View {
 				loadInspectionCycles()
 				loadComponentTimes()
 				loadFluids()
+				loadServiceIntervals()
 				loadInstalledParts()
 				loadHaulOutRecords()
 				loadSurveyRecords()
@@ -2437,6 +2541,34 @@ struct EditVehicle: View {
 			sortBy: [SortDescriptor(\ComponentTimes.componentName)]
 		)
 		componentTimesList = (try? modelContext.fetch(fd)) ?? []
+	}
+
+	/// Fluids (with quantities) and parts linked to a service interval, shown beneath its row.
+	@ViewBuilder
+	private func serviceIntervalLinks(_ si: VehicleServiceInterval) -> some View {
+		let fluids = si.linkedFluids(in: fluidsList)
+		let parts = si.linkedPartNames
+		VStack(alignment: .leading, spacing: 2) {
+			if !fluids.isEmpty {
+				Text("Fluids: " + fluids.map { "\($0.fluidType)\($0.fluidBrand.isEmpty ? "" : " (\($0.fluidBrand))") \($0.quantityRequired.formatted(.number.precision(.fractionLength(0...2)))) \($0.quantityUnit)" }.joined(separator: ", "))
+			}
+			if !parts.isEmpty {
+				Text("Parts: " + parts.joined(separator: ", "))
+			}
+		}
+		.font(.caption)
+		.foregroundStyle(.secondary)
+		.multilineTextAlignment(.leading)
+		.frame(maxWidth: .infinity, alignment: .leading)
+	}
+
+	private func loadServiceIntervals() {
+		let vehicleId = dataSet.name
+		let fd = FetchDescriptor<VehicleServiceInterval>(
+			predicate: #Predicate { $0.vehicleId == vehicleId },
+			sortBy: [SortDescriptor(\VehicleServiceInterval.serviceName)]
+		)
+		serviceIntervalsList = (try? modelContext.fetch(fd)) ?? []
 	}
 
 	private func loadFluids() {
@@ -2782,6 +2914,7 @@ struct EditVehicle: View {
 		rename(FetchDescriptor<ProjectList>(predicate: #Predicate { $0.vehicleId == oldName })) { $0.vehicleId = newName }
 		rename(FetchDescriptor<CheckList>(predicate: #Predicate { $0.vehicleId == oldName })) { $0.vehicleId = newName }
 		rename(FetchDescriptor<VehicleFluid>(predicate: #Predicate { $0.vehicleId == oldName })) { $0.vehicleId = newName }
+		rename(FetchDescriptor<VehicleServiceInterval>(predicate: #Predicate { $0.vehicleId == oldName })) { $0.vehicleId = newName }
 		rename(FetchDescriptor<AirworthinessDirective>(predicate: #Predicate { $0.vehicleId == oldName })) { $0.vehicleId = newName }
 		rename(FetchDescriptor<InspectionCycle>(predicate: #Predicate { $0.vehicleId == oldName })) { $0.vehicleId = newName }
 		rename(FetchDescriptor<ComponentTimes>(predicate: #Predicate { $0.vehicleId == oldName })) { $0.vehicleId = newName }

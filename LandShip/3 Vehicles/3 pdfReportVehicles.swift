@@ -419,6 +419,34 @@ struct pdfReportVehicles: View {
 			groups.append(tires)
 		}
 
+		// Fluids Used and Service Intervals are per-vehicle sub-records (linked by vehicle name),
+		// fetched here so the report matches what EditVehicle displays.
+		let vehicleId = vehicle.name
+		let fluids = (try? modelContext.fetch(FetchDescriptor<VehicleFluid>(
+			predicate: #Predicate { $0.vehicleId == vehicleId },
+			sortBy: [SortDescriptor(\.componentName)]
+		))) ?? []
+		if let fluidGroup = fieldGroup("Fluids Used", fluids.map { fl in
+			let brand = fl.fluidBrand.isEmpty ? "" : " (\(fl.fluidBrand))"
+			let qty = fl.quantityRequired > 0
+				? " \(fl.quantityRequired.formatted(.number.precision(.fractionLength(0...2)))) \(fl.quantityUnit)"
+				: ""
+			return (fl.componentName, text("\(fl.fluidType)\(brand)\(qty)"))
+		}) {
+			groups.append(fluidGroup)
+		}
+
+		let intervals = (try? modelContext.fetch(FetchDescriptor<VehicleServiceInterval>(
+			predicate: #Predicate { $0.vehicleId == vehicleId },
+			sortBy: [SortDescriptor(\.serviceName)]
+		))) ?? []
+		let distanceUnit = units[safe: UnitIndex.distance] ?? ""
+		if let intervalGroup = fieldGroup("Service Intervals", intervals.map { si in
+			(si.serviceName, text(si.intervalSummary(distanceUnit: distanceUnit)))
+		}) {
+			groups.append(intervalGroup)
+		}
+
 		return .groups(groups)
 	}
 
