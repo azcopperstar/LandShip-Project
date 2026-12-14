@@ -190,7 +190,7 @@ struct EditSystems: View {
 							.textLabelModified()
 					}
 
-					HStack{LabelDataTextview(label: "System Name", data: $systemName)}
+					HStack{LabelDataTextview(label: "System Name", data: $systemName, capitalizeWords: true)}
 					Text("Renaming this system offers to update any records that reference it by name.")
 						.font(.caption)
 						.foregroundStyle(.secondary)
@@ -203,18 +203,22 @@ struct EditSystems: View {
 			CardView {
 				VStack {
 					SectionText(label: "DETAILS")
-					HStack{LabelDataTextview(label: "System Type", data: $systemType)}
-					HStack{LabelDataTextview(label: "Manufacture", data: $systemManufacturer)}
-					HStack{LabelDataTextview(label: "Model", data: $systemModel)}
+					HStack{LabelDataTextview(label: "System Type", data: $systemType, capitalizeWords: true)}
+					HStack{LabelDataTextview(label: "Manufacture", data: $systemManufacturer, capitalizeWords: true)}
+					HStack{LabelDataTextview(label: "Model", data: $systemModel, capitalizeWords: true)}
 					HStack{LabelDataTextview(label: "Serial Number", data: $systemSerialNumber)}
 					HStack{LabelDataTextview(label: "Part Number", data: $systemPartNumber)}
-					HStack{LabelDataTextview(label: "Location", data: $systemLocation)}
+					HStack{LabelDataTextview(label: "Location", data: $systemLocation, capitalizeWords: true)}
 					HStack{LabelDataTextview(label: "Status", data: $systemStatus)}
 				}
 			}
 			
 			CardView {
 				TextFieldNote_FullWidth_3lines(sectionText: "SYSTEM NOTES", prompt: "Enter notes...", data: $systemNotes)
+			}
+			
+			CardView {
+				AttachmentsSection(ownerType: "VehicleSystems1", ownerKey: dataSet.systemName)
 			}
 			
 			CardView {
@@ -317,6 +321,10 @@ struct EditSystems: View {
 				TextNoteDisplay_FullWidth(sectionText: "SYSTEM NOTES", data: dataSet.systemNotes)}
 			}
 			
+			CardView {
+				AttachmentsSection(ownerType: "VehicleSystems1", ownerKey: dataSet.systemName)
+			}
+			
 			// Hidden when no images are attached
 			if hasGraphics {
 				CardView {
@@ -416,7 +424,7 @@ struct EditSystems: View {
 					isPresented: $showingRenameChoice,
 					titleVisibility: .visible
 				) {
-					Button("Update Linked Records") {
+					Button("Update Linked Attachments") {
 						renameLinkedRecords(from: dataSet.systemName, to: trimmed(systemName))
 						updateItem()
 						isEditing = false
@@ -427,7 +435,7 @@ struct EditSystems: View {
 					}
 					Button("Cancel", role: .cancel) { }
 				} message: {
-					Text("Renaming \"\(dataSet.systemName)\" to \"\(trimmed(systemName))\" will break its links to other records unless they're updated to the new name. Update them now?")
+					Text("Renaming \"\(dataSet.systemName)\" to \"\(trimmed(systemName))\" will break its links to other records and attachments unless they're updated to the new name. Update them now?")
 				}
 			}
 		} else {
@@ -603,6 +611,7 @@ struct EditSystems: View {
 		}
 		if exists(FetchDescriptor<MxParts1>(predicate: #Predicate { $0.vehicleSystem == name })) { return true }
 		if exists(FetchDescriptor<MxItems3>(predicate: #Predicate { $0.vehicleSystem == name })) { return true }
+		if exists(FetchDescriptor<RecordAttachment>(predicate: #Predicate { $0.ownerType == "VehicleSystems1" && $0.ownerKey == name })) { return true }
 		return false
 	}
 
@@ -619,6 +628,7 @@ struct EditSystems: View {
 
 		rename(FetchDescriptor<MxParts1>(predicate: #Predicate { $0.vehicleSystem == oldName })) { $0.vehicleSystem = newName }
 		rename(FetchDescriptor<MxItems3>(predicate: #Predicate { $0.vehicleSystem == oldName })) { $0.vehicleSystem = newName }
+		rename(FetchDescriptor<RecordAttachment>(predicate: #Predicate { $0.ownerType == "VehicleSystems1" && $0.ownerKey == oldName })) { $0.ownerKey = newName }
 
 		do {
 			try modelContext.save()

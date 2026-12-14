@@ -18,7 +18,7 @@
 //
 //  Key Behaviors and Notes:
 //  - Filtering: If a vehicleId is supplied, the picker shows parts whose
-//    MxParts1.vehicleId matches that value, plus parts marked "All Vehicles".
+//    MxParts1.vehicleId or additionalVehicleIds includes that value, plus parts marked "All Vehicles".
 //    If vehicleId is empty, all parts are shown.
 //  - Sorting: Results are sorted by partName ascending.
 //  - Seeding: On first appearance, if no selection exists and a seedPartName is provided,
@@ -125,7 +125,11 @@ struct PartPickerRow: View {
         // Build an optional SwiftData predicate. If vehicleId is empty, we skip filtering.
         // Otherwise, include parts matching the provided vehicleId as well as parts
         // marked "All Vehicles", since those apply to every vehicle.
-        let partsFilter: Predicate<MxParts1>? = vehicleId.isEmpty ? nil : #Predicate<MxParts1> { $0.vehicleId == vehicleId || $0.vehicleId == "All Vehicles" }
+        // A part also qualifies when the vehicle is one of its additional assigned vehicles.
+        let needle = MxParts1.vehicleMatchNeedle(vehicleId)
+        let partsFilter: Predicate<MxParts1>? = vehicleId.isEmpty ? nil : #Predicate<MxParts1> {
+            $0.vehicleId == vehicleId || $0.vehicleId == "All Vehicles" || $0.vehicleId == "" || $0.additionalVehicleIds.contains(needle)
+        }
 
         // Delegate most of the UI and data management to a generic ModelPicker.
         // We pass:

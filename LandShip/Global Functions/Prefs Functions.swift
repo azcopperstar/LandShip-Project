@@ -41,7 +41,8 @@ class PrefsFunctions {
 			s.unitLength,
 			s.unitWidth,
 			s.unitHeight,
-			s.unitWheelBase
+			s.unitWheelBase,
+			s.unitDepth
 		]
 	}
 }
@@ -62,4 +63,5 @@ enum UnitIndex {
 	static let width = 10
 	static let height = 11
 	static let wheelBase = 12
+	static let depth = 13
 }

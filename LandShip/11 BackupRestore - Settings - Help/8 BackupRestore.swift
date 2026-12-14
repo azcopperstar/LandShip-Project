@@ -416,10 +416,15 @@ enum BackupBuilder {
 		let progressInterval = 250
 
 		let resourceKeys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey, .nameKey, .isSymbolicLinkKey, .fileSizeKey]
-		let enumerator = fm.enumerator(at: url, includingPropertiesForKeys: resourceKeys, options: [])
+		// Enumerate the symlink-resolved URL: on iOS the container is reachable as both /var/... and
+		// /private/var/..., and the enumerator hands back /private/var paths. Stripping a /var prefix
+		// from those silently fails, which defeated `excludingTopLevel` and swept the whole Backups
+		// folder (every earlier backup, recursively) into each new backup until memory ran out.
+		let root = url.resolvingSymlinksInPath()
+		let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: resourceKeys, options: [])
 		while let itemURL = enumerator?.nextObject() as? URL {
 			// Compute relative path name for placement inside this wrapper
-			let relativePath = itemURL.path.replacingOccurrences(of: url.path + "/", with: "")
+			let relativePath = subpath(of: itemURL, under: root)
 			// Skip if empty (root)
 			guard !relativePath.isEmpty else { continue }
 
@@ -482,13 +487,22 @@ enum BackupBuilder {
 		return wrapper
 	}
 
+	/// Path of `item` relative to `root`, compared by path components so it can't be thrown off by
+	/// string-prefix differences. Both URLs should already be symlink-resolved (see directoryWrapper).
+	private static func subpath(of item: URL, under root: URL) -> String {
+		let rootParts = root.standardizedFileURL.pathComponents
+		let itemParts = item.standardizedFileURL.pathComponents
+		guard itemParts.count > rootParts.count, itemParts.starts(with: rootParts) else { return "" }
+		return itemParts.dropFirst(rootParts.count).joined(separator: "/")
+	}
+
 	/// Logs a cheap metadata-only survey of a directory before it's read: file count, total size,
 	/// the biggest top-level subfolders, and the biggest individual files. Written before any file
 	/// contents are loaded, so it survives even if the read that follows kills the process.
 	private static func traceInventory(at url: URL, label: String, excludingTopLevel: Set<String>) {
 		let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey]
-		guard let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: keys, options: []) else { return }
-		let base = url.path + "/"
+		let root = url.resolvingSymlinksInPath()
+		guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, options: []) else { return }
 		var fileCount = 0
 		var totalBytes = 0
 		var bytesByTopLevel: [String: Int] = [:]
@@ -497,7 +511,7 @@ enum BackupBuilder {
 		while let item = enumerator.nextObject() as? URL {
 			guard let values = try? item.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
 			let size = values.fileSize ?? 0
-			let relative = String(item.path.dropFirst(base.count))
+			let relative = subpath(of: item, under: root)
 			if excludingTopLevel.contains(relative) {
 				enumerator.skipDescendants()
 				continue
@@ -1136,6 +1150,8 @@ enum BackupService {
         lines.append(parentPath)
         lines.append("")
         lines.append("Folder: \(folderName)")
+        // Total on-disk size of everything in the folder, so a runaway backup is obvious.
+        lines.append("Total size: \(formatBytes(totalSize(of: url)))")
 
         // Top-level contents heading
         lines.append("Contents:")
@@ -1147,6 +1163,16 @@ enum BackupService {
         }
 
         return lines.joined(separator: "\n")
+    }
+
+    /// Sums the size of every file under `url` (all depths, not just the ones listed in the summary).
+    static func totalSize(of url: URL) -> Int {
+        guard let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
+        var total = 0
+        for case let fileURL as URL in enumerator {
+            total += (try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+        }
+        return total
     }
 
     /// Recursively describes a folder's contents up to `maxDepth`.
@@ -1195,7 +1221,7 @@ enum BackupService {
             value /= 1024
             unitIndex += 1
         }
-        let formatted = String(format: value < 10 && unitIndex > 0 ? "%.1f" : "%.0f", value)
+        let formatted = localizedDecimal(value, value < 10 && unitIndex > 0 ? 1 : 0)
         return "\(formatted) \(units[unitIndex])"
     }
 }
@@ -1236,6 +1262,58 @@ enum AutoBackupService {
 		return Date().timeIntervalSince(Date(timeIntervalSince1970: last)) >= minimumElapsed
 	}
 
+	// MARK: Crash-loop guard
+
+	/// True while a backup started by this process hasn't finished. Launch fires several
+	/// `checkAutoBackupIfNeeded` calls (onAppear, scenePhase .active) before the first backup
+	/// finishes and stamps `lastAutoBackupDate`, so without this they'd each build a full
+	/// in-memory backup at once and multiply peak memory.
+	nonisolated(unsafe) private static var attemptInFlight = false
+
+	/// Marker file that exists only while an automatic backup is being built/written. If it's
+	/// still there at the next launch, the process died mid-backup (typically a jetsam kill,
+	/// which leaves no crash report). Lives in Library/, outside anything a backup captures.
+	private static let attemptMarkerURL: URL? = FileManager.default
+		.urls(for: .libraryDirectory, in: .userDomainMask).first?
+		.appendingPathComponent("AutoBackupAttempt.marker")
+
+	/// Called before starting an automatic backup. Returns false if one should not start:
+	/// either one is already running, or the previous attempt died partway through — in which
+	/// case automatic backups are switched off so a launch-time kill can't repeat on every launch.
+	@MainActor
+	static func beginAttempt() -> Bool {
+		guard !attemptInFlight else { return false }
+		// The marker's contents count consecutive attempts that never finished. One death can be
+		// harmless (stopping the app from Xcode, a force-quit), so it's retried; only a second
+		// consecutive death — a real kill-on-every-launch loop — switches automatic backups off.
+		var failedAttempts = 0
+		if let marker = attemptMarkerURL, let data = try? Data(contentsOf: marker) {
+			failedAttempts = (Int(String(decoding: data, as: UTF8.self)) ?? 0) + 1
+			if failedAttempts >= 2 {
+				try? FileManager.default.removeItem(at: marker)
+				UserDefaults.standard.set(AutoBackupInterval.off.rawValue, forKey: StorageKey.autoBackupInterval)
+				BackupTrace.log("auto backup: \(failedAttempts) attempts in a row never finished (app killed mid-backup) — automatic backups switched OFF")
+				InAppLogger.shared.log("Automatic backups switched off: \(failedAttempts) consecutive backups were interrupted (likely a memory kill).")
+				return false
+			}
+			BackupTrace.log("auto backup: previous attempt never finished — retrying once")
+		}
+		attemptInFlight = true
+		if let marker = attemptMarkerURL {
+			try? Data(String(failedAttempts).utf8).write(to: marker)
+		}
+		BackupTrace.log("auto backup: attempt begun")
+		return true
+	}
+
+	/// Called when an automatic backup ends normally (success or a thrown error).
+	static func endAttempt() {
+		attemptInFlight = false
+		if let marker = attemptMarkerURL {
+			try? FileManager.default.removeItem(at: marker)
+		}
+	}
+
 	static func currentInterval() -> AutoBackupInterval {
 		let raw = UserDefaults.standard.string(forKey: StorageKey.autoBackupInterval) ?? AutoBackupInterval.off.rawValue
 		return AutoBackupInterval(rawValue: raw) ?? .off
@@ -1256,7 +1334,7 @@ enum AutoBackupService {
 	static func run(mediaSnapshots: [BackupBuilder.MediaCategorySnapshot]) async -> Bool {
 		do {
 			let retain = retentionCount()
-			let skippedCount = try await Task.detached(priority: .utility) { () -> Int in
+			let (skippedCount, sizeBytes) = try await Task.detached(priority: .utility) { () -> (Int, Int) in
 				let (wrapper, skippedFiles) = try BackupBuilder.makeBackupWrapper(mediaSnapshots: mediaSnapshots)
 				let folder = try autoBackupsFolder()
 				let dest = folder.appendingPathComponent(BackupService.defaultBackupFilename(), isDirectory: true)
@@ -1265,7 +1343,7 @@ enum AutoBackupService {
 				BackupTrace.log("auto backup: write complete, pruning (keeping \(retain))")
 				pruneOldBackups(keeping: retain)
 				BackupTrace.log("auto backup: done")
-				return skippedFiles.count
+				return (skippedFiles.count, folderSize(at: dest))
 			}.value
 			if skippedCount > 0 {
 				print("[LandShip] Automatic backup completed with \(skippedCount) file(s) skipped — see Backup_Warnings.txt in the backup")
@@ -1273,6 +1351,7 @@ enum AutoBackupService {
 			// Only updates the automatic-backup timestamp — "last backup" (StorageKey.lastBackupDate)
 			// is reserved for manual backups, tracked separately in ContentView.
 			UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: StorageKey.lastAutoBackupDate)
+			UserDefaults.standard.set(BackupService.formatBytes(sizeBytes), forKey: StorageKey.lastAutoBackupSizeText)
 			print("[LandShip] Automatic backup created")
 			return true
 		} catch {

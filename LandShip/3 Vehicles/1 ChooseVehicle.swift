@@ -186,7 +186,12 @@ struct ChooseVehicle: View {
 											.font(.subheadline)
 											.foregroundStyle(.secondary)
 										if vehicle.mileage > 0, Vertical.current.id == .land {
-											Text("Odometer: \(vehicle.mileage)")
+											Text("Odometer: \(vehicle.mileage.formatted())")
+												.font(.subheadline)
+												.foregroundStyle(.secondary)
+										}
+										if vehicle.mileageVirtual > 0, Vertical.current.id == .land {
+											Text("Odometer (Virtual): \(vehicle.mileageVirtual.formatted())")
 												.font(.subheadline)
 												.foregroundStyle(.secondary)
 										}

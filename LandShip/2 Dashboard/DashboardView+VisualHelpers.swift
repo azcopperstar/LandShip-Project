@@ -7,9 +7,9 @@ struct ProgressRing: View {
 
 	private var ringColor: Color {
 		switch value {
-		case 0.0..<0.15: return .red
-		case 0.15..<0.35: return .orange
-		case 0.35..<0.65: return .yellow
+		case ..<0.03: return .red
+		case ..<0.10: return .orange
+		case ..<0.20: return .yellow
 		default: return .green
 		}
 	}

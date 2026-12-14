@@ -32,6 +32,7 @@ struct EditAdditions: View {
 
 	// UI state flags
 	@State private var isPresentingConfirm: Bool = false  // Controls delete confirmation dialog
+	@State private var showingRenameChoice: Bool = false  // Rename-cascade dialog for name-linked attachments
 	@State private var isEditing: Bool = false            // Toggles between Edit and Details modes
 
 	// Save/Delete error feedback
@@ -331,6 +332,9 @@ struct EditAdditions: View {
 					}
 				}
 				CardView {
+					AttachmentsSection(ownerType: "Additions", ownerKey: dataSet.itemName)
+				}
+				CardView {
 					VStack {
 						SectionText(label: "STATUS")
 						HStack{LabelDataToggle(label: "Deactivate Item Record", data: $inactive)}
@@ -401,10 +405,34 @@ struct EditAdditions: View {
 				ToolbarItem(placement: .automatic) {
 					Button("Save") {
 						// Tapping Save writes all local state back into dataSet and persists it.
-						isEditing.toggle()
-						updateItem()
+						// If the name changed and attachments are linked by name, ask first.
+						let oldName = dataSet.itemName
+						if oldName != itemName && hasLinkedRecords(oldName) {
+							showingRenameChoice = true
+						} else {
+							isEditing.toggle()
+							updateItem()
+						}
 					}
 					.buttonStyle(GrowingButton(buttonColor: Color.red))
+					.confirmationDialog(
+						"Improvement Item Name Changed",
+						isPresented: $showingRenameChoice,
+						titleVisibility: .visible
+					) {
+						Button("Update Linked Attachments") {
+							renameLinkedRecords(from: dataSet.itemName, to: itemName)
+							isEditing.toggle()
+							updateItem()
+						}
+						Button("Save Without Updating Links", role: .destructive) {
+							isEditing.toggle()
+							updateItem()
+						}
+						Button("Cancel", role: .cancel) { }
+					} message: {
+						Text("Renaming \"\(dataSet.itemName)\" to \"\(itemName)\" will break its link to any attachments unless they're updated to the new name. Update them now?")
+					}
 				}
 			}
 			.alert("Couldn't Save", isPresented: $showAdditionsSaveError) {
@@ -466,7 +494,7 @@ struct EditAdditions: View {
 					VStack {
 						SectionText(label: "PURCHASED / INSTALLED")
 						if dataSet.miles > 0 {
-							HStack{LabelDataText(label: "Distance", data: "\(dataSet.miles) \(unit(UnitIndex.distance))")}
+							HStack{LabelDataText(label: "Distance", data: "\(dataSet.miles.formatted()) \(unit(UnitIndex.distance))")}
 						}
 						if dataSet.engHours > 0 {
 							HStack{LabelDataNumber(label: "Engine Hours", data: Float(dataSet.engHours), fractionalLength: 1)}
@@ -475,6 +503,10 @@ struct EditAdditions: View {
 					}
 				}
 				
+				CardView {
+					AttachmentsSection(ownerType: "Additions", ownerKey: dataSet.itemName)
+				}
+
 				// SERVICE RECORDS GRAPHICS (read-only images) — hidden when none attached
 				if hasGraphics {
 					CardView {
@@ -663,6 +695,27 @@ struct EditAdditions: View {
 	}
 
 	/// True when at least one image is attached.
+	/// Whether any RecordAttachment is linked to this record by name (itemName is the ownerKey).
+	private func hasLinkedRecords(_ name: String) -> Bool {
+		guard !name.isEmpty else { return false }
+		var fd = FetchDescriptor<RecordAttachment>(predicate: #Predicate { $0.ownerType == "Additions" && $0.ownerKey == name })
+		fd.fetchLimit = 1
+		return ((try? modelContext.fetch(fd)) ?? []).isEmpty == false
+	}
+
+	/// Updates attachments that reference this record by name so they survive an itemName rename.
+	private func renameLinkedRecords(from oldName: String, to newName: String) {
+		guard !oldName.isEmpty, oldName != newName else { return }
+		let fd = FetchDescriptor<RecordAttachment>(predicate: #Predicate { $0.ownerType == "Additions" && $0.ownerKey == oldName })
+		guard let records = try? modelContext.fetch(fd), !records.isEmpty else { return }
+		records.forEach { $0.ownerKey = newName }
+		do {
+			try modelContext.save()
+		} catch {
+			print("Failed to update linked attachments after rename: \(error.localizedDescription)")
+		}
+	}
+
 	private var hasGraphics: Bool {
 		dataSet.image1 != nil || dataSet.image2 != nil || dataSet.image3 != nil
 			|| dataSet.image4 != nil || dataSet.image5 != nil

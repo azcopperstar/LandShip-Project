@@ -5,6 +5,7 @@ import Charts
 struct FleetSnapshotDetailView: View {
     let fleetSnapshot: DashboardView.FleetSnapshot
     let distanceUnit: String
+    var fuelUnit: String = ""
     let cost: DashboardView.CostSnapshot
     let formatCurrency: (Double) -> String
     let onTapRange: (String, String) -> Void
@@ -36,19 +37,19 @@ struct FleetSnapshotDetailView: View {
                     )
                     metricRow(
                         title: "Average Mileage",
-                        value: String(format: "%.0f %@", fleetSnapshot.avgMileage, distanceUnit),
+                        value: "\(localizedDecimal(fleetSnapshot.avgMileage, 0)) \(distanceUnit)",
                         icon: "chart.bar.fill",
                         color: .teal
                     )
                     metricRow(
                         title: "Total Engine Hours",
-                        value: String(format: "%.1f h", fleetSnapshot.totalHours),
+                        value: "\(localizedDecimal(fleetSnapshot.totalHours, 1)) h",
                         icon: "clock.fill",
                         color: .orange
                     )
                     metricRow(
                         title: "Average Engine Hours",
-                        value: String(format: "%.1f h", fleetSnapshot.avgHours),
+                        value: "\(localizedDecimal(fleetSnapshot.avgHours, 1)) h",
                         icon: "clock",
                         color: .secondary
                     )
@@ -72,6 +73,13 @@ struct FleetSnapshotDetailView: View {
                         .padding()
                         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
                     }
+                }
+
+                // ── Fuel & Fleet Cards ────────────────────────────────────
+                if fleetSnapshot.fuelAdded > 0 || !fleetSnapshot.fleetCards.isEmpty {
+                    FleetFuelSection(snapshot: fleetSnapshot, fuelUnit: fuelUnit, formatCurrency: formatCurrency, compact: false)
+                        .padding()
+                        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
                 }
 
                 // ── Maintenance Costs ─────────────────────────────────────
@@ -254,8 +262,13 @@ private struct VehicleDetailRow: View {
                 Text("\(vehicle.odometer.formatted(.number.grouping(.automatic))) \(distanceUnit)")
                     .font(.callout.monospacedDigit())
                     .foregroundStyle(.primary)
+                if vehicle.odometerVirtual > 0 {
+                    Text("\(vehicle.odometerVirtual.formatted(.number.grouping(.automatic))) \(distanceUnit) virtual")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
                 if vehicle.engHours > 0 {
-                    Text(String(format: "%.1f h", vehicle.engHours))
+                    Text("\(localizedDecimal(vehicle.engHours, 1)) h")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }

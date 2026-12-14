@@ -136,7 +136,7 @@ enum DashboardCard: String, CaseIterable, Identifiable, Hashable {
 				: "Warranty expiration and usage-limit status."
 			case .quickActions: return "Shortcuts to add records."
 			case .recentService: return "Most recently completed service records."
-			case .usageSinceLast: return "Miles/hours accumulated since each \(Vertical.current.assetSingular.lowercased())'s last service."
+			case .usageSinceLast: return "Distance/hours accumulated since each \(Vertical.current.assetSingular.lowercased())'s last service."
 			case .systemHotlist: return "\(Vertical.current.assetSingular) systems with the most overdue/due-soon items."
 			case .costSnapshot: return "Month-to-date, 90-day, and year-to-date maintenance costs."
 			case .additionsCost: return "Improvement/addition spending by category."
@@ -1097,9 +1097,45 @@ enum MarineFluidCheckItem: String, CaseIterable, Identifiable, Hashable {
 /// Bool columns directly rather than this generic list. Shared by EditFuelLog, EditTripLog,
 /// FluidCheckSheet, and pdfReportFuel so the item set can't drift between call sites.
 enum FluidCheckList {
+	/// Land-only check: lower a stick into the fuel tank (e.g. truck saddle tanks) and
+	/// record the fuel depth. Rides in the generic item set so it persists like aviation/marine items.
+	static let landFuelStick = "Fuel Tank Stick"
+
+	/// "Driver 12.5 in (≈ 6.3 gal), Passenger 10 in" — one entry per tank that has a reading; the tank
+	/// name is omitted for a single-tank vehicle. The quantity part appears only when a ratio is set.
+	static func stickSummary(depths: [Float], tanks: [StickTank], depthUnit: String, fuelUnit: String) -> String {
+		let u = depthUnit.isEmpty ? "in" : depthUnit
+		let tanks = tanks.isEmpty ? [StickTank(name: "Tank 1", perDepth: 0)] : tanks
+		var parts: [String] = []
+		var totalQty: Float = 0
+		var allHaveQty = true
+		for (i, tank) in tanks.enumerated() where i < depths.count && depths[i] > 0 {
+			var text = "\(depths[i].formatted()) \(u)"
+			if let qty = estimatedQuantity(depth: depths[i], perUnit: tank.perDepth) {
+				text += " (≈ \(qty.formatted(.number.precision(.fractionLength(0...1)))) \(fuelUnit))"
+				totalQty += qty
+			} else {
+				allHaveQty = false
+			}
+			parts.append(tanks.count > 1 ? "\(tank.name) \(text)" : text)
+		}
+		// One tank per line when there are several, so a long summary doesn't wrap mid-entry.
+		// A total line follows when 2+ tanks were read and every reading has a quantity (a partial
+		// sum would understate the fuel on board).
+		if parts.count > 1, allHaveQty {
+			parts.append("Total ≈ \(totalQty.formatted(.number.precision(.fractionLength(0...1)))) \(fuelUnit)")
+		}
+		return parts.joined(separator: tanks.count > 1 ? "\n" : ", ")
+	}
+
+	/// Depth × ratio, nil when no ratio is set or nothing was measured.
+	static func estimatedQuantity(depth: Float, perUnit: Float) -> Float? {
+		depth > 0 && perUnit > 0 ? depth * perUnit : nil
+	}
+
 	static var currentLabels: [String] {
 		switch Vertical.current.id {
-			case .land: return []
+			case .land: return [landFuelStick]
 			case .aviation: return AviationFluidCheckItem.allCases.map(\.rawValue)
 			case .marine: return MarineFluidCheckItem.allCases.map(\.rawValue)
 		}
@@ -1122,6 +1158,49 @@ enum FluidCheckList {
 	}
 }
 
+/// One fuel tank as seen by the Fuel Tank Stick check: its display name and the fuel quantity per
+/// 1 depth unit (0 = not set).
+struct StickTank {
+	var name: String
+	var perDepth: Float
+	/// Tank capacity in the fuel volume unit (0 = not set).
+	var capacity: Float = 0
+
+	/// Stick depth when the tank is full — capacity ÷ fuel per depth unit. nil until both are set.
+	var fullDepth: Float? { capacity > 0 && perDepth > 0 ? capacity / perDepth : nil }
+}
+
+extension Vehicle8 {
+	/// The vehicle's tanks (1-6) for the stick check, in tank order.
+	var stickTanks: [StickTank] {
+		let names = [fuelTank1Name, fuelTank2Name, fuelTank3Name, fuelTank4Name, fuelTank5Name, fuelTank6Name]
+		let ratios = [fuelTank1PerDepth, fuelTank2PerDepth, fuelTank3PerDepth, fuelTank4PerDepth, fuelTank5PerDepth, fuelTank6PerDepth]
+		let capacities = [fuelTank1Capacity, fuelTank2Capacity, fuelTank3Capacity, fuelTank4Capacity, fuelTank5Capacity, fuelTank6Capacity].map(Float.init)
+		let count = max(1, min(6, numberOfFuelTanks))
+		return (0..<count).map { i in
+			let trimmed = names[i].trimmingCharacters(in: .whitespacesAndNewlines)
+			// A single-tank vehicle keeps its capacity in fuelCapacity, not the per-tank field.
+			let capacity = count == 1 ? Float(fuelCapacity) : capacities[i]
+			return StickTank(name: trimmed.isEmpty ? "Tank \(i + 1)" : trimmed, perDepth: ratios[i], capacity: capacity)
+		}
+	}
+}
+
+/// Packs the six per-tank stick depths into one comma-separated String for storage (tank 1 first).
+enum StickDepths {
+	static var empty: [Float] { Array(repeating: 0, count: 6) }
+
+	static func pack(_ depths: [Float]) -> String {
+		depths.contains { $0 > 0 } ? depths.map { String($0) }.joined(separator: ",") : ""
+	}
+
+	static func unpack(_ packed: String) -> [Float] {
+		var out = packed.split(separator: ",", omittingEmptySubsequences: false).map { Float($0) ?? 0 }
+		if out.count < 6 { out += Array(repeating: 0, count: 6 - out.count) }
+		return Array(out.prefix(6))
+	}
+}
+
 // Centralize storage keys to avoid typos across the app
 enum StorageKey {
 	static let trackVehicleSelected = "trackVehicleSelected"
@@ -1135,6 +1214,8 @@ enum StorageKey {
 	static let lastBackupDate = "lastBackupDate"
 	static let lastManualBackupBookmark = "lastManualBackupBookmark"
 	static let lastAutoBackupDate = "lastAutoBackupDate"
+	static let lastBackupSizeText = "lastBackupSizeText"
+	static let lastAutoBackupSizeText = "lastAutoBackupSizeText"
 	static let autoBackupInterval = "autoBackupInterval"
 	static let autoBackupRetentionCount = "autoBackupRetentionCount"
 	static let appearanceMode = "appearanceMode"

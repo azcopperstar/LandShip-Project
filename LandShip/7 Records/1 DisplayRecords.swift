@@ -243,7 +243,7 @@ struct DisplayRecords: View {
 											.font(.subheadline)
 											.foregroundStyle(.secondary)
 										if record.Miles != 0 {
-											Text("\(record.Miles) \(unit(UnitIndex.distance))")
+											Text("\(record.Miles.formatted()) \(unit(UnitIndex.distance))")
 												.font(.subheadline)
 												.foregroundStyle(.secondary)
 										}

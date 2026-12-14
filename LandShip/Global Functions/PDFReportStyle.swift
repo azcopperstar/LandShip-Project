@@ -792,14 +792,11 @@ func pdfVehicleScopedSummaryGroups<T>(scope: String, records: [T], vehicleId: (T
 	return perVehicle + [PDFFieldGroup(heading: FleetScope.allDisplayLabel.uppercased(), fields: totalFields)]
 }
 
-/// Formats a Float as US currency, matching `Functions.formatCurrency(dollars:)`. Kept here (not
+/// Formats a Float as currency in the device's region, matching `Functions.formatCurrency(dollars:)`. Kept here (not
 /// just in `Functions`) so report files building a `PDFReportSummary` don't need a `Functions`
 /// instance just for this.
 func pdfCurrencyString(_ value: Float) -> String {
-	let formatter = NumberFormatter()
-	formatter.numberStyle = .currency
-	formatter.locale = Locale(identifier: "en_US")
-	return formatter.string(from: NSNumber(value: value)) ?? "$0.00"
+	Double(value).formatted(.currency(code: AppCurrency.code))
 }
 
 // MARK: - Shared PDFKit presentation

@@ -4,6 +4,125 @@ Send suggestions for features & improvements to: [info@aeronauticaltrax.com](mai
 
 ----------------------------------
 ----------------------------------
+Version: 2026.12.15 Build: 171
+
+ADDED
+
+## Service Items
+- Virtual odometer tracking: for vehicles with virtual miles (such as a vehicle towed behind an RV), each service item can now track the Actual odometer, the Virtual odometer, or Both, so tire rotations and differential service can follow towed miles while engine oil follows the engine. With Both, the item is due when either odometer reaches the interval.
+- Virtual miles on service records: records for vehicles with virtual miles have a Virtual odometer field, saved with the service and used for "since last service". Services logged before this update have no virtual reading, so log one new service to start virtual tracking.
+- Due cards show the odometer: Next Service Due, Maintenance Status and the vehicle's service list label remaining distance "(virtual)" when it is measured on the virtual odometer.
+
+## Vehicles
+- Virtual odometer in the list: vehicles with virtual miles now show an Odometer (Virtual) line under the odometer, formatted for your region.
+
+## Attachments
+- More places: Vehicles, Service Records, Trip Log, Items, Systems, Vendors, Additions, Subscriptions and Projects now have an Attachments section, like Parts and Fuel Log. Renaming a record offers to move its attachments to the new name.
+- Any file type: attach Word, Excel, CSV and other files as well as PDFs, images and text. Files without a built-in preview open in Quick Look, and any attachment can be shared.
+- Viewer controls: the attachment viewer toolbar has zoom in, zoom out and fit for PDFs, and zoom, reset and rotate for images. A button hides the details panel for more room, and the viewer window can be resized on Mac.
+- Custom kinds: choose Add New Kind… in the attachment's Kind picker to type your own. Once saved on an attachment it appears in the Kind list for every attachment, on all your devices.
+- Add menu: the + button now offers Choose File, Photo Library and, on iPhone and iPad, Scan Document, which combines scanned pages into one PDF.
+
+## Photos & Attachments
+- Zoom and pan: the full-screen photo viewer now supports pinch to zoom (up to 6x), drag to pan, and double-tap to toggle between fit and zoomed in.
+- Viewer controls: a control bar adds zoom in, zoom out, reset, rotate left, rotate right and share. Rotation changes the view only and isn't saved to the photo.
+- Image attachments: images opened from a record's Attachments section use the same zoom, pan and rotate, with buttons in the toolbar.
+
+## Parts
+- Multiple vehicles per part: a part can now be assigned to any number of vehicles, for a part that fits more than one. In the part editor, tap the vehicle row to open a checklist and check as many as you need. Leave all unchecked, or choose All Vehicles, for a part that fits everything. Existing parts are unchanged.
+- Shared parts in the list: with one vehicle selected, a part that is also assigned to other vehicles shows an "Also:" line naming them. With All Vehicles selected, each part lists every vehicle it applies to.
+- Pickers and reports: a part now appears in the part pickers on service records and items, the Fluids brand picker, service interval parts, and the Parts and Parts Compliance reports for each vehicle it is assigned to. Low-stock alerts on the Dashboard count a part if any of its vehicles is in scope.
+- Vehicle renames: renaming a vehicle also updates it on parts shared with other vehicles.
+- New systems: entering a new System on a multi-vehicle part creates that system for each assigned vehicle.
+
+## Trip Log
+- Overnight Stay: Travel End now has an Overnight Stay section for lodging and camping costs. Pick a type (Hotel and Campground are built in, or choose New Category… to add your own), then the number of nights (defaults to 1) and the cost per night.
+- Stay name: pick the hotel or campground from names you've used on earlier travel logs, or choose New Name… to enter one.
+- Stay notes: a notes field for details like the room or space number.
+- Fuel log names at stops: the Linked Fuel Log picker on an enroute stop now lists fuel logs by name instead of date, location and quantity (a day is added only when two logs share a name), and a renamed fuel log shows its new name there. A stop that creates a new fuel log has a New Fuel Log Name field.
+- Towed distance to date: with a towed vehicle selected, the travel log shows the total distance that vehicle has been towed across all travel logs, live while editing and as Towed to Date in the details.
+- Odometer tenths: the travel log's start and end odometer can now be entered and shown with a tenth (12,345.6). The vehicle's own odometer stays a whole number, rounded from the arrival reading.
+- Fuel math in the stats: the travel stats, vehicle totals and group totals now list Fuel at Start, Fuel Added and Fuel at End above Fuel Used, set off with thin lines, so start + added − end = used can be checked.
+- Boxed statistics: the travel statistics, vehicle totals and group totals are grouped into tinted boxes for time and distance, fuel, cost, and fluids and other, so each kind of figure stands apart.
+- DEF used: the travel stats, vehicle totals and group totals have a DEF box with DEF at Start, DEF Added, DEF at End and DEF Used, so start + added − end = used can be checked. DEF Added includes DEF logged at enroute stops and DEF entered as a fuel log (with fueling or DEF only) dated during the trip. The vehicle totals cover every record for the vehicle: DEF level before the earliest record, all DEF added, and the level after the latest. Where only the eighths level was recorded, the amount is worked out from the vehicle's DEF capacity. The DEF box also shows DEF per Fuel, the DEF used for each unit of fuel as a ratio to 1 and a percent (for example .05:1 (5.0%)). It also shows distance per DEF (for example mi/gal).
+- Active travel bar (iPhone): while a travel log has been started but its ending odometer and engine hours are still blank, a bar at the bottom of every screen shows the elapsed time, distance so far, fuel added and stops, with an End Travel Day button that opens the log at Travel End and an Add Stop button that opens it at the next empty enroute stop. A Live Activity mirrors the running travel log on the Lock Screen and in the Dynamic Island, with a running timer (and the app name beside it in the compact island), so it stays visible when you switch to another app. Each sets the arrival time of Travel End or the new stop to now.
+- Boxed enroute stops: each enroute stop in the travel log details is grouped into Stop Details (titled with the stop's reason), Fuel, Cost and Fluids boxes, and now shows its pump price.
+- Boxed fuel log stats: the fuel log's statistics since the previous fueling and its vehicle totals use the same tinted boxes, and the Fleet Snapshot fuel figures are boxed too.
+- Start values at Travel End: the odometer and hours at travel start show under the travel end fields for reference, and the end values can't be set below them.
+- New logs start from the last one: a new travel log now carries over the trip group, the towed vehicle and its name, and the departure coordinates from the previous log for that vehicle, along with the start location it already used.
+- Totals: nights and overnight cost (nights × cost per night) show in the Travel End details, Travel Stats, vehicle totals and group totals.
+
+## Fuel Log & Trip Log
+- Title capitalization: Log Name, Group Name, stay category and name, and every Location field now capitalize the first letter of each word as you type.
+
+## Vehicles
+- Title capitalization: Name, Manufacturer, Model, Trim, Engine, Transmission, component names, tire info, Place Purchased, Owner, Location and the insurance Provider and Policy Holder now capitalize each word as you type.
+- All caps: the VIN/registration, license plate/tail number, and engine and transmission serial numbers are entered in capitals.
+
+## Edit Forms
+- Title capitalization everywhere: names, manufacturers, locations, vendors and contacts, shops, providers and similar fields on Parts, Records, Items, Systems, Vendors, Projects, Subscriptions, Warranties, the logbook and compliance forms and Quick Add now capitalize each word as you type.
+- All caps for identifiers: part, lot, serial, PO, invoice and ticket numbers, STC numbers, license plates, tail numbers, airport codes, currency codes and ZIP/postal codes are entered in capitals.
+
+## Checklists
+- Challenge and response: each checklist item (and sub-item) now has a Challenge, such as "Park Brake", and a Response, such as "SET". Items you already have keep their name as the challenge.
+- Ticked-off items: a checked item greys out, and returns to its own colors when unchecked.
+- Separator: optionally place a colon, hyphen, dash, dots or arrow between the challenge and response.
+- Colors and bold: set the challenge and response colors independently, with a Default button to clear either one, and bold either one on its own. Styles show in the checklist and on the PDF report.
+- Reports: the PDF shows the response and separator on each line, and the CSV export adds Item Response, Item Separator, Challenge Color and Response Color columns.
+
+## Fuel Log & Fleet Cards
+- Fleet card discounts: the fuel log and each travel log fuel stop have a Fleet Card picker (Greenlane and Open Roads are built in, or choose New Card… to add your own) and a Discount Price per unit. With a card chosen, Pump Total, Discount Total and Savings are calculated; with no card, the fields stay as they were.
+- Pump Price: the fuel price per unit is now labeled Pump Price.
+- Totals: Discount Fuel Cost (what you actually spent: Fuel Cost less savings) and Fleet Card Savings are added under Fuel Cost in the travel log's trip totals, vehicle totals and group totals, and to the fuel log's totals. The average fuel price in the travel log stats uses the discount price where a fleet card applied, and vehicle and group totals show an Average Fuel Price the same way, and the Fuel Cost in the stats, vehicle totals and group totals is now labeled Pump Price Fuel Cost. The fuel log reports and CSV include the card, discount price, discount total and savings.
+
+## Dashboard
+- Fleet Snapshot fuel: the Fleet Snapshot card and its full screen now track fuel by vehicle (quantity, pump cost, discount fuel cost, savings and average price), and a new Fleet Cards section shows each card's fills, fuel, amount spent and savings.
+- Trip Groups: each group shows its total overnight nights and cost on the card and in the full Trip Groups screen.
+
+FIXED
+
+## Trip Log
+- Enroute stop arrival times: a stop's arrival time could snap back to the trip departure time after you set it, such as when you re-entered fuel or linked a fuel log. A stop's time is now only seeded from departure once, for a brand-new stop.
+
+## Backup & Restore
+- Backup crash on iPhone and iPad: a backup could copy every earlier automatic backup into itself, growing to several GB until the app was closed. Backups now correctly leave the automatic backups folder out and stay small. Automatic backups made on iPhone or iPad before this fix may be very large, so delete them in Manage Auto-Backups to free the space.
+- Crashes at launch: automatic backup could start several times at once while the app was opening, using enough memory for iOS to close the app without warning. Only one automatic backup now runs at a time.
+- Interrupted backups: if the app is closed in the middle of an automatic backup, automatic backups switch themselves off instead of repeating on the next launch. Turn them back on in Settings.
+
+CHANGED
+
+## Backup & Restore
+- Backup size: the Backup Complete screen now shows the total size of the backup.
+- Last backup lines: the sidebar now reads "Last Manual 3/4/26 2:05 PM 47 MB" and "Last Auto …", with the size of each.
+
+## Dashboard
+- Next Service Due intervals: now based on the item's own intervals. Miles, hours and days remaining are shown only when the item has that interval set, since not every vehicle tracks miles or hours.
+- Next Service Due warnings: Coming Up now appears only when an item is within 100 miles, 10 hours or 30 days of due (Due Soon within 25 miles, 2.5 hours or 7 days), instead of a share of the interval. The Remaining value is now the highlighted one rather than Due At.
+- Next Service Due card: each item now shows the same circular remaining-% ring as the full screen. The ring turns yellow under 20% remaining, orange under 10% and red under 3%, and is labeled "by mi" (or your distance unit), "by hours" or "by days" to show which measure the percentage reflects.
+- Insurance Expirations: each expiring policy has a Renew Policy button that opens a date picker (defaulting to one year out) and saves the new expiration date to the vehicle.
+- Fluids & Service Intervals: vehicle names now show in blue so each vehicle stands out.
+
+## Parts
+- Part pickers: parts with no vehicle assigned now appear in the part pickers for every vehicle, the same as parts marked All Vehicles. They were previously left out.
+
+----------------------------------
+----------------------------------
+Version: 2026.11.10 Build: 150
+
+ADDED
+
+## Parts
+- Custom units: the Unit picker on parts entries now remembers units you type in. Enter a unit that isn't in the list, press return or tap out of the box, and it's added to the picker for every parts form. Units are stored on this device.
+
+FIXED
+
+## Regional Formatting
+- Currency now matches your region: the Dashboard cards and PDF reports always showed US dollars ($) while other screens used your device's currency. Everything now uses your region's currency, symbol and separators.
+- Decimal numbers follow your region: hours, fuel, distances, costs, coordinates and file sizes no longer always use a period as the decimal separator (for example 12,5 instead of 12.5 where that is the local style).
+- Thousands separators on distances: odometer, mileage and distance values in lists, forms and the Dashboard are now grouped the way your region writes them (123,456 or 123.456) instead of showing as 123456.
+
+----------------------------------
+----------------------------------
 Version: 2026.11.06 Build: 148
 
 ADDED

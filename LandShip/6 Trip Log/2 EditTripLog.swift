@@ -94,6 +94,11 @@ struct EditTripLog: View {
 	
 	@State private var isPresentingConfirm: Bool = false /// for confirmation dialog
 	@State private var isEditing: Bool = false
+	/// Where to scroll once when the form opens (from the active-travel bar).
+	@State private var scrollTargetOnOpen: TripFormTarget?
+	/// Diverts Save into a rename-cascade confirmation when `logName` changed and
+	/// attachments are linked to it by name — see hasLinkedRecords/renameLinkedRecords.
+	@State private var showingRenameChoice: Bool = false
 	
 	@State private var inactive: Bool = false
 	@State private var vehicleId: String = ""
@@ -103,8 +108,8 @@ struct EditTripLog: View {
 	@State private var updatedAt: Date = Date()
 	@State private var tripDateTimeStart: Date = Date()
 	@State private var tripDateTimeEnd: Date = Date()
-	@State private var odometerStart: Int = 0
-	@State private var odometerEnd: Int = 0
+	@State private var odometerStart: Double = 0
+	@State private var odometerEnd: Double = 0
 	@State private var engHoursStart: Float = 0.0
 	@State private var engHoursEnd: Float = 0.0
 	@State private var fuelQuantityStart: Float = 0.0
@@ -213,6 +218,7 @@ struct EditTripLog: View {
 	@State private var airSystemWaterBleedChecked1: Bool = false
 	/// Aviation/marine fluid checks for this stop — see FluidCheckList in 11 Enums.swift.
 	@State private var checkedFluidItems1: Set<String> = []
+	@State private var stickDepth1: [Float] = StickDepths.empty
 	@State private var createFuelLog2: Bool = false
 	@State private var fuelNotes1: String = ""
 	@State private var fuelPrice2: Float = 0.0
@@ -240,6 +246,7 @@ struct EditTripLog: View {
 	@State private var fuelWaterSeparatorChecked2: Bool = false
 	@State private var airSystemWaterBleedChecked2: Bool = false
 	@State private var checkedFluidItems2: Set<String> = []
+	@State private var stickDepth2: [Float] = StickDepths.empty
 	@State private var fuelNotes2: String = ""
 	@State private var createFuelLog3: Bool = false
 	@State private var fuelPrice3: Float = 0.0
@@ -267,6 +274,7 @@ struct EditTripLog: View {
 	@State private var fuelWaterSeparatorChecked3: Bool = false
 	@State private var airSystemWaterBleedChecked3: Bool = false
 	@State private var checkedFluidItems3: Set<String> = []
+	@State private var stickDepth3: [Float] = StickDepths.empty
 	@State private var fuelNotes3: String = ""
 	@State private var createFuelLog4: Bool = false
 	@State private var fuelPrice4: Float = 0.0
@@ -294,6 +302,7 @@ struct EditTripLog: View {
 	@State private var fuelWaterSeparatorChecked4: Bool = false
 	@State private var airSystemWaterBleedChecked4: Bool = false
 	@State private var checkedFluidItems4: Set<String> = []
+	@State private var stickDepth4: [Float] = StickDepths.empty
 	@State private var fuelNotes4: String = ""
 	@State private var createFuelLog5: Bool = false
 	@State private var fuelPrice5: Float = 0.0
@@ -321,6 +330,7 @@ struct EditTripLog: View {
 	@State private var fuelWaterSeparatorChecked5: Bool = false
 	@State private var airSystemWaterBleedChecked5: Bool = false
 	@State private var checkedFluidItems5: Set<String> = []
+	@State private var stickDepth5: [Float] = StickDepths.empty
 	@State private var fuelNotes5: String = ""
 	@State private var createFuelLog6: Bool = false
 	@State private var fuelPrice6: Float = 0.0
@@ -348,6 +358,7 @@ struct EditTripLog: View {
 	@State private var fuelWaterSeparatorChecked6: Bool = false
 	@State private var airSystemWaterBleedChecked6: Bool = false
 	@State private var checkedFluidItems6: Set<String> = []
+	@State private var stickDepth6: [Float] = StickDepths.empty
 	@State private var fuelNotes6: String = ""
 	@State private var fuelDateTime1: Date = Date()
 	@State private var fuelDateTime2: Date = Date()
@@ -471,6 +482,7 @@ struct EditTripLog: View {
 	@State private var startAirSystemWaterBleedChecked: Bool = false
 	/// Aviation/marine fluid checks at travel start/end — see FluidCheckList in 11 Enums.swift.
 	@State private var startCheckedFluidItems: Set<String> = []
+	@State private var startStickDepth: [Float] = StickDepths.empty
 	@State private var endOilChecked: Bool = false
 	@State private var endEngineCoolantChecked: Bool = false
 	@State private var endSecondaryCoolantChecked: Bool = false
@@ -482,6 +494,7 @@ struct EditTripLog: View {
 	@State private var endFuelWaterSeparatorChecked: Bool = false
 	@State private var endAirSystemWaterBleedChecked: Bool = false
 	@State private var endCheckedFluidItems: Set<String> = []
+	@State private var endStickDepth: [Float] = StickDepths.empty
 	@State private var showStartFluidChecks: Bool = false
 	@State private var showEndFluidChecks: Bool = false
 
@@ -492,10 +505,30 @@ struct EditTripLog: View {
 	@State private var tripGroup: String = ""
 	@State private var availableGroups: [String] = []
 	@State private var availableFuelLogs: [FuelLogChoice] = []
+	/// Name to give the new fuel log each enroute stop creates (blank = travel log name).
+	@State private var stopFuelLogNames: [Int: String] = [:]
+	/// Fleet card and discounted per-unit price for each enroute stop, keyed by stop number.
+	@State private var stopFleetCards: [Int: String] = [:]
+	/// Stops whose Arrive time the user set by hand, and stops already seeded this session —
+	/// either way the seed from Departure must never run again and overwrite the time.
+	@State private var stopTimeTouched: Set<Int> = []
+	@State private var seededStops: Set<Int> = []
+	@State private var stopDiscountPrices: [Int: Float] = [:]
+	@State private var fleetCardChoices: [String] = FleetCards.defaults
 	/// Stops the user explicitly set back to "New Log", so saving must not re-attach the
 	/// record they just unlinked by matching on odometer.
 	@State private var stopsForcedNew: Set<Int> = []
 	@State private var tripGroupSelection: String = "__none__"
+	// Overnight stay (lodging/camping) at travel end — see TripLog2.overnightStayType.
+	@State private var overnightStayType: String = ""
+	@State private var overnightStaySelection: String = "__none__"
+	@State private var availableStayTypes: [String] = ["Hotel", "Campground"]
+	@State private var overnightStayName: String = ""
+	@State private var overnightNameSelection: String = "__none__"
+	@State private var availableStayNames: [String] = []
+	@State private var overnightStayNotes: String = ""
+	@State private var overnightNights: Int = 0
+	@State private var overnightCostPerNight: Float = 0.0
 
 	/// Initializes the editor with an existing `TripLog2` record.
 	/// - Parameters:
@@ -504,8 +537,9 @@ struct EditTripLog: View {
 	///
 	/// The initializer seeds local `@State` mirrors from the provided model and optionally
 	/// starts the view in edit mode to streamline inline editing workflows.
-	init(dataSet: TripLog2, startEditing: Bool = false) {
+	init(dataSet: TripLog2, startEditing: Bool = false, scrollTo: TripFormTarget? = nil) {
 		self.dataSet = dataSet
+		self._scrollTargetOnOpen = State(initialValue: scrollTo)
 		vehicleId = dataSet.vehicleId
 		
 		self._inactive = State.init(initialValue: dataSet.inactive)
@@ -516,8 +550,8 @@ struct EditTripLog: View {
 		self._updatedAt = State.init(initialValue: dataSet.updatedAt)
 		self._tripDateTimeStart = State.init(initialValue: dataSet.tripDateTimeStart)
 		self._tripDateTimeEnd = State.init(initialValue: dataSet.tripDateTimeEnd)
-		self._odometerStart = State.init(initialValue: dataSet.odometerStart)
-		self._odometerEnd = State.init(initialValue: dataSet.odometerEnd)
+		self._odometerStart = State.init(initialValue: dataSet.odometerStartValue)
+		self._odometerEnd = State.init(initialValue: dataSet.odometerEndValue)
 		self._engHoursStart = State.init(initialValue: dataSet.engHoursStart)
 		self._engHoursEnd = State.init(initialValue: dataSet.engHoursEnd)
 		self._fuelQuantityStart = State.init(initialValue: dataSet.fuelQuantityStart)
@@ -665,6 +699,7 @@ struct EditTripLog: View {
 		self._startFuelWaterSeparatorChecked = State.init(initialValue: dataSet.startFuelWaterSeparatorChecked)
 		self._startAirSystemWaterBleedChecked = State.init(initialValue: dataSet.startAirSystemWaterBleedChecked)
 		self._startCheckedFluidItems = State.init(initialValue: FluidCheckList.unpack(dataSet.startCheckedFluidItemsPacked))
+		self._startStickDepth = State.init(initialValue: StickDepths.unpack(dataSet.startStickDepthsPacked))
 		self._endOilChecked = State.init(initialValue: dataSet.endOilChecked)
 		self._endEngineCoolantChecked = State.init(initialValue: dataSet.endEngineCoolantChecked)
 		self._endSecondaryCoolantChecked = State.init(initialValue: dataSet.endSecondaryCoolantChecked)
@@ -676,9 +711,17 @@ struct EditTripLog: View {
 		self._endFuelWaterSeparatorChecked = State.init(initialValue: dataSet.endFuelWaterSeparatorChecked)
 		self._endAirSystemWaterBleedChecked = State.init(initialValue: dataSet.endAirSystemWaterBleedChecked)
 		self._endCheckedFluidItems = State.init(initialValue: FluidCheckList.unpack(dataSet.endCheckedFluidItemsPacked))
+		self._endStickDepth = State.init(initialValue: StickDepths.unpack(dataSet.endStickDepthsPacked))
 		let group = dataSet.tripGroup
 		self._tripGroup = State(initialValue: group)
 		self._tripGroupSelection = State(initialValue: group.isEmpty ? "__none__" : group)
+		self._overnightStayType = State(initialValue: dataSet.overnightStayType)
+		self._overnightStaySelection = State(initialValue: dataSet.overnightStayType.isEmpty ? "__none__" : dataSet.overnightStayType)
+		self._overnightStayName = State(initialValue: dataSet.overnightStayName)
+		self._overnightNameSelection = State(initialValue: dataSet.overnightStayName.isEmpty ? "__none__" : dataSet.overnightStayName)
+		self._overnightStayNotes = State(initialValue: dataSet.overnightStayNotes)
+		self._overnightNights = State(initialValue: dataSet.overnightNights)
+		self._overnightCostPerNight = State(initialValue: dataSet.overnightCostPerNight)
 
 		// Start in edit mode if requested
 		self._isEditing = State(initialValue: startEditing)
@@ -712,6 +755,7 @@ struct EditTripLog: View {
 	var body: some View {
 		// MARK: - Editing Mode UI
 		if isEditing {
+			ScrollViewReader { scrollProxy in
 			ScrollView {
 				CardView {
 					VStack {
@@ -762,7 +806,7 @@ struct EditTripLog: View {
 							})
 						}
 
-						HStack{LabelDataTextview(label: "Log Name", data: $logName)}
+						HStack{LabelDataTextview(label: "Log Name", data: $logName, capitalizeWords: true)}
 						LabeledContent {
 							Picker("", selection: $tripGroupSelection) {
 								Text("— No Group —").tag("__none__")
@@ -785,7 +829,7 @@ struct EditTripLog: View {
 								.textLabelModified()
 						}
 						if tripGroupSelection == "__new__" {
-							HStack{LabelDataTextview(label: "Group Name", data: $tripGroup)}
+							HStack{LabelDataTextview(label: "Group Name", data: $tripGroup, capitalizeWords: true)}
 						}
 						if Vertical.current.id != .aviation {
 						HStack{LabelDataToggle(label: "Towed \(Vertical.current.assetSingular)", data: $vehicleTowed)}
@@ -825,6 +869,12 @@ struct EditTripLog: View {
 									.textLabelModified()
 							}
 							.frame(maxWidth: .infinity, alignment: .trailing)
+							if selectedTowedVehicle != nil {
+								Text("Towed to date: \(towedDistanceToDate(for: selectedTowedVehicle?.name ?? "", includeCurrentTrip: true).formatted()) \(unit(UnitIndex.distance))")
+									.font(.caption2)
+									.foregroundStyle(.secondary)
+									.frame(maxWidth: .infinity, alignment: .trailing)
+							}
 						}
 					}
 					}
@@ -837,7 +887,7 @@ struct EditTripLog: View {
 						HStack{LabelLocationTextview(label: "Location", data: $locationStart, latitude: $locationStartLat, longitude: $locationStartLon, coordinateLabel: "Departure Coordinates")}
 						HStack{
 							if Vertical.current.visibleFieldGroups.contains(.odometer) {
-								LabelDataTextview_Numberpad_Int(label: Vertical.current.distanceMeterLabel, data: $odometerStart, fixedWidth: true)
+								LabelDataTextview_Numberpad_Double(label: Vertical.current.distanceMeterLabel, data: $odometerStart, fixedWidth: true)
 							}
 							LabelDataTextview_Numberpad_Float(label: Vertical.current.hoursMeterLabel, data: $engHoursStart, fixedWidth: true)
 						}
@@ -878,6 +928,7 @@ struct EditTripLog: View {
 									recomputeFuelConsumed()
 								}
 						}
+						StickReadout(depths: startStickDepth, tanks: selectedVehicle?.stickTanks ?? [])
 						}
 						if Vertical.current.id != .aviation && isDieselFamilyFuelType(vehicleDetails?.fuelType ?? "") {
 						HStack{
@@ -893,7 +944,7 @@ struct EditTripLog: View {
 							Button {
 								showStartFluidChecks = true
 							} label: {
-								Label(Vertical.current.id == .land ? fluidChecksTitle(startFluidChecks) : "Fluid Checks (\(startCheckedFluidItems.count) completed)", systemImage: "drop.circle")
+								Label(Vertical.current.id == .land ? fluidChecksTitle(startFluidChecks + [startCheckedFluidItems.contains(FluidCheckList.landFuelStick)]) : "Fluid Checks (\(startCheckedFluidItems.count) completed)", systemImage: "drop.circle")
 							}
 							.buttonStyle(.bordered)
 						}
@@ -909,7 +960,10 @@ struct EditTripLog: View {
 									rearAxleChecked: $startRearAxleChecked,
 									frontAxleChecked: $startFrontAxleChecked,
 									fuelWaterSeparatorChecked: $startFuelWaterSeparatorChecked,
-									airSystemWaterBleedChecked: $startAirSystemWaterBleedChecked
+									airSystemWaterBleedChecked: $startAirSystemWaterBleedChecked,
+									checkedItems: $startCheckedFluidItems,
+									stickDepths: $startStickDepth,
+									stickTanks: selectedVehicle?.stickTanks ?? []
 								)
 							} else {
 								FluidCheckSheet(checkedItems: $startCheckedFluidItems)
@@ -922,6 +976,7 @@ struct EditTripLog: View {
 					VStack {
 						SectionText(label: "ENROUTE STOPS")
 						SectionBanner(label: "STOP 1", color: stopReason1.isEmpty ? .tripPhaseStopEmpty : .tripPhaseStop)
+						.id("stop1")
 						HStack{
 							LabelDataTextview_Numberpad_Fuel(
 								label: "(\(unit(UnitIndex.fuel)))",
@@ -950,7 +1005,9 @@ struct EditTripLog: View {
 								fuelWaterSeparatorChecked: $fuelWaterSeparatorChecked1,
 								airSystemWaterBleedChecked: $airSystemWaterBleedChecked1,
 								checkedFluidItems: $checkedFluidItems1,
-							fuelDateTime: $fuelDateTime1,
+									fuelStickDepths: $stickDepth1,
+									stickTanks: selectedVehicle?.stickTanks ?? [],
+							fuelDateTime: stopTimeBinding(1),
 							fuelImage1: $fuelStop1Image1,
 							fuelImage2: $fuelStop1Image2,
 							fuelImage3: $fuelStop1Image3,
@@ -967,6 +1024,9 @@ struct EditTripLog: View {
 							defLevelStart: $stopDefLevelStart1,
 							defQuantityStart: $stopDefQtyStart1,
 							defPrice: $stopDefPrice1,
+							fleetCard: stopFleetCardBinding(1),
+							discountPrice: stopDiscountBinding(1),
+							fleetCardChoices: fleetCardChoices,
 							tankAdded: $stopTankAdded1,
 							tankCount: vehicleFuelTankCount,
 							tankName: fuelTankName,
@@ -982,6 +1042,7 @@ struct EditTripLog: View {
 							defCapacity: Float(vehicleDetails?.defCapacity ?? 0),
 							isVehicleDiesel: isDieselFamilyFuelType(vehicleDetails?.fuelType ?? ""),
 							linkedLogId: $fuelAdded1Log,
+							newLogName: stopLogNameBinding(1),
 							fuelLogChoices: fuelLogChoices(currentlyLinked: fuelAdded1Log),
 							onLinkFuelLog: { newId in linkStop(1, to: newId) }
 							)
@@ -989,6 +1050,7 @@ struct EditTripLog: View {
 						if fuelAdded1 > 0 || !stopReason1.isEmpty {
 							Divider()
 						SectionBanner(label: "STOP 2", color: stopReason2.isEmpty ? .tripPhaseStopEmpty : .tripPhaseStop)
+						.id("stop2")
 							HStack{
 								LabelDataTextview_Numberpad_Fuel(
 									label: "(\(unit(UnitIndex.fuel)))",
@@ -1017,7 +1079,9 @@ struct EditTripLog: View {
 									fuelWaterSeparatorChecked: $fuelWaterSeparatorChecked2,
 									airSystemWaterBleedChecked: $airSystemWaterBleedChecked2,
 								checkedFluidItems: $checkedFluidItems2,
-								fuelDateTime: $fuelDateTime2,
+									fuelStickDepths: $stickDepth2,
+									stickTanks: selectedVehicle?.stickTanks ?? [],
+								fuelDateTime: stopTimeBinding(2),
 								fuelImage1: $fuelStop2Image1,
 								fuelImage2: $fuelStop2Image2,
 								fuelImage3: $fuelStop2Image3,
@@ -1034,6 +1098,9 @@ struct EditTripLog: View {
 								defLevelStart: $stopDefLevelStart2,
 								defQuantityStart: $stopDefQtyStart2,
 								defPrice: $stopDefPrice2,
+								fleetCard: stopFleetCardBinding(2),
+								discountPrice: stopDiscountBinding(2),
+								fleetCardChoices: fleetCardChoices,
 								tankAdded: $stopTankAdded2,
 								tankCount: vehicleFuelTankCount,
 								tankName: fuelTankName,
@@ -1049,6 +1116,7 @@ struct EditTripLog: View {
 								defCapacity: Float(vehicleDetails?.defCapacity ?? 0),
 								isVehicleDiesel: isDieselFamilyFuelType(vehicleDetails?.fuelType ?? ""),
 								linkedLogId: $fuelAdded2Log,
+								newLogName: stopLogNameBinding(2),
 								fuelLogChoices: fuelLogChoices(currentlyLinked: fuelAdded2Log),
 								onLinkFuelLog: { newId in linkStop(2, to: newId) }
 								)
@@ -1057,6 +1125,7 @@ struct EditTripLog: View {
 						if fuelAdded2 > 0 || !stopReason2.isEmpty {
 							Divider()
 						SectionBanner(label: "STOP 3", color: stopReason3.isEmpty ? .tripPhaseStopEmpty : .tripPhaseStop)
+						.id("stop3")
 							HStack{
 								LabelDataTextview_Numberpad_Fuel(
 									label: "(\(unit(UnitIndex.fuel)))",
@@ -1085,7 +1154,9 @@ struct EditTripLog: View {
 									fuelWaterSeparatorChecked: $fuelWaterSeparatorChecked3,
 									airSystemWaterBleedChecked: $airSystemWaterBleedChecked3,
 								checkedFluidItems: $checkedFluidItems3,
-								fuelDateTime: $fuelDateTime3,
+									fuelStickDepths: $stickDepth3,
+									stickTanks: selectedVehicle?.stickTanks ?? [],
+								fuelDateTime: stopTimeBinding(3),
 								fuelImage1: $fuelStop3Image1,
 								fuelImage2: $fuelStop3Image2,
 								fuelImage3: $fuelStop3Image3,
@@ -1102,6 +1173,9 @@ struct EditTripLog: View {
 								defLevelStart: $stopDefLevelStart3,
 								defQuantityStart: $stopDefQtyStart3,
 								defPrice: $stopDefPrice3,
+								fleetCard: stopFleetCardBinding(3),
+								discountPrice: stopDiscountBinding(3),
+								fleetCardChoices: fleetCardChoices,
 								tankAdded: $stopTankAdded3,
 								tankCount: vehicleFuelTankCount,
 								tankName: fuelTankName,
@@ -1117,6 +1191,7 @@ struct EditTripLog: View {
 								defCapacity: Float(vehicleDetails?.defCapacity ?? 0),
 								isVehicleDiesel: isDieselFamilyFuelType(vehicleDetails?.fuelType ?? ""),
 								linkedLogId: $fuelAdded3Log,
+								newLogName: stopLogNameBinding(3),
 								fuelLogChoices: fuelLogChoices(currentlyLinked: fuelAdded3Log),
 								onLinkFuelLog: { newId in linkStop(3, to: newId) }
 								)
@@ -1125,6 +1200,7 @@ struct EditTripLog: View {
 						if fuelAdded3 > 0 || !stopReason3.isEmpty {
 							Divider()
 						SectionBanner(label: "STOP 4", color: stopReason4.isEmpty ? .tripPhaseStopEmpty : .tripPhaseStop)
+						.id("stop4")
 							HStack{
 								LabelDataTextview_Numberpad_Fuel(
 									label: "(\(unit(UnitIndex.fuel)))",
@@ -1153,7 +1229,9 @@ struct EditTripLog: View {
 									fuelWaterSeparatorChecked: $fuelWaterSeparatorChecked4,
 									airSystemWaterBleedChecked: $airSystemWaterBleedChecked4,
 								checkedFluidItems: $checkedFluidItems4,
-								fuelDateTime: $fuelDateTime4,
+									fuelStickDepths: $stickDepth4,
+									stickTanks: selectedVehicle?.stickTanks ?? [],
+								fuelDateTime: stopTimeBinding(4),
 								fuelImage1: $fuelStop4Image1,
 								fuelImage2: $fuelStop4Image2,
 								fuelImage3: $fuelStop4Image3,
@@ -1170,6 +1248,9 @@ struct EditTripLog: View {
 								defLevelStart: $stopDefLevelStart4,
 								defQuantityStart: $stopDefQtyStart4,
 								defPrice: $stopDefPrice4,
+								fleetCard: stopFleetCardBinding(4),
+								discountPrice: stopDiscountBinding(4),
+								fleetCardChoices: fleetCardChoices,
 								tankAdded: $stopTankAdded4,
 								tankCount: vehicleFuelTankCount,
 								tankName: fuelTankName,
@@ -1185,6 +1266,7 @@ struct EditTripLog: View {
 								defCapacity: Float(vehicleDetails?.defCapacity ?? 0),
 								isVehicleDiesel: isDieselFamilyFuelType(vehicleDetails?.fuelType ?? ""),
 								linkedLogId: $fuelAdded4Log,
+								newLogName: stopLogNameBinding(4),
 								fuelLogChoices: fuelLogChoices(currentlyLinked: fuelAdded4Log),
 								onLinkFuelLog: { newId in linkStop(4, to: newId) }
 								)
@@ -1193,6 +1275,7 @@ struct EditTripLog: View {
 						if fuelAdded4 > 0 || !stopReason4.isEmpty {
 							Divider()
 						SectionBanner(label: "STOP 5", color: stopReason5.isEmpty ? .tripPhaseStopEmpty : .tripPhaseStop)
+						.id("stop5")
 							HStack{
 								LabelDataTextview_Numberpad_Fuel(
 									label: "(\(unit(UnitIndex.fuel)))",
@@ -1221,7 +1304,9 @@ struct EditTripLog: View {
 									fuelWaterSeparatorChecked: $fuelWaterSeparatorChecked5,
 									airSystemWaterBleedChecked: $airSystemWaterBleedChecked5,
 								checkedFluidItems: $checkedFluidItems5,
-								fuelDateTime: $fuelDateTime5,
+									fuelStickDepths: $stickDepth5,
+									stickTanks: selectedVehicle?.stickTanks ?? [],
+								fuelDateTime: stopTimeBinding(5),
 								fuelImage1: $fuelStop5Image1,
 								fuelImage2: $fuelStop5Image2,
 								fuelImage3: $fuelStop5Image3,
@@ -1238,6 +1323,9 @@ struct EditTripLog: View {
 								defLevelStart: $stopDefLevelStart5,
 								defQuantityStart: $stopDefQtyStart5,
 								defPrice: $stopDefPrice5,
+								fleetCard: stopFleetCardBinding(5),
+								discountPrice: stopDiscountBinding(5),
+								fleetCardChoices: fleetCardChoices,
 								tankAdded: $stopTankAdded5,
 								tankCount: vehicleFuelTankCount,
 								tankName: fuelTankName,
@@ -1253,6 +1341,7 @@ struct EditTripLog: View {
 								defCapacity: Float(vehicleDetails?.defCapacity ?? 0),
 								isVehicleDiesel: isDieselFamilyFuelType(vehicleDetails?.fuelType ?? ""),
 								linkedLogId: $fuelAdded5Log,
+								newLogName: stopLogNameBinding(5),
 								fuelLogChoices: fuelLogChoices(currentlyLinked: fuelAdded5Log),
 								onLinkFuelLog: { newId in linkStop(5, to: newId) }
 								)
@@ -1261,6 +1350,7 @@ struct EditTripLog: View {
 						if fuelAdded5 > 0 || !stopReason5.isEmpty {
 							Divider()
 						SectionBanner(label: "STOP 6", color: stopReason6.isEmpty ? .tripPhaseStopEmpty : .tripPhaseStop)
+						.id("stop6")
 							HStack{
 								LabelDataTextview_Numberpad_Fuel(
 									label: "(\(unit(UnitIndex.fuel)))",
@@ -1289,7 +1379,9 @@ struct EditTripLog: View {
 									fuelWaterSeparatorChecked: $fuelWaterSeparatorChecked6,
 									airSystemWaterBleedChecked: $airSystemWaterBleedChecked6,
 								checkedFluidItems: $checkedFluidItems6,
-								fuelDateTime: $fuelDateTime6,
+									fuelStickDepths: $stickDepth6,
+									stickTanks: selectedVehicle?.stickTanks ?? [],
+								fuelDateTime: stopTimeBinding(6),
 								fuelImage1: $fuelStop6Image1,
 								fuelImage2: $fuelStop6Image2,
 								fuelImage3: $fuelStop6Image3,
@@ -1306,6 +1398,9 @@ struct EditTripLog: View {
 								defLevelStart: $stopDefLevelStart6,
 								defQuantityStart: $stopDefQtyStart6,
 								defPrice: $stopDefPrice6,
+								fleetCard: stopFleetCardBinding(6),
+								discountPrice: stopDiscountBinding(6),
+								fleetCardChoices: fleetCardChoices,
 								tankAdded: $stopTankAdded6,
 								tankCount: vehicleFuelTankCount,
 								tankName: fuelTankName,
@@ -1321,6 +1416,7 @@ struct EditTripLog: View {
 								defCapacity: Float(vehicleDetails?.defCapacity ?? 0),
 								isVehicleDiesel: isDieselFamilyFuelType(vehicleDetails?.fuelType ?? ""),
 								linkedLogId: $fuelAdded6Log,
+								newLogName: stopLogNameBinding(6),
 								fuelLogChoices: fuelLogChoices(currentlyLinked: fuelAdded6Log),
 								onLinkFuelLog: { newId in linkStop(6, to: newId) }
 								)
@@ -1336,17 +1432,21 @@ struct EditTripLog: View {
 						HStack{LabelLocationTextview(label: "Location", data: $locationEnd, latitude: $locationEndLat, longitude: $locationEndLon, coordinateLabel: "Arrival Coordinates")}
 						HStack{
 							if Vertical.current.visibleFieldGroups.contains(.odometer) {
-								LabelDataTextview_Numberpad_Int(label: Vertical.current.distanceMeterLabel, data: $odometerEnd, fixedWidth: true)
+								LabelDataTextview_Numberpad_Double(label: Vertical.current.distanceMeterLabel, data: $odometerEnd, fixedWidth: true, minValue: odometerStart)
 							}
-							LabelDataTextview_Numberpad_Float(label: Vertical.current.hoursMeterLabel, data: $engHoursEnd, fixedWidth: true)
+							LabelDataTextview_Numberpad_Float(label: Vertical.current.hoursMeterLabel, data: $engHoursEnd, fixedWidth: true, minValue: engHoursStart)
 						}
+						Text("Start: \(Vertical.current.visibleFieldGroups.contains(.odometer) ? "\(localizedDecimal(odometerStart, 1)) \(unit(UnitIndex.distance)) • " : "")\(localizedDecimal(engHoursStart, 1)) \(Vertical.current.hoursMeterLabel)")
+							.font(.caption2)
+							.foregroundStyle(.secondary)
+							.frame(maxWidth: .infinity, alignment: .trailing)
 						if let distanceNM = departureArrivalDistanceNM {
-							Text("Direct Distance: \(String(format: "%.1f nm", distanceNM))")
+							Text("Direct Distance: \("\(localizedDecimal(distanceNM, 1)) nm")")
 								.font(.caption2)
 								.foregroundStyle(.secondary)
 								.frame(maxWidth: .infinity, alignment: .trailing)
 							if let avgSpeedKts = departureArrivalAvgSpeedKts {
-								Text("Avg Speed: \(String(format: "%.1f kts", avgSpeedKts))")
+								Text("Avg Speed: \("\(localizedDecimal(avgSpeedKts, 1)) kts")")
 									.font(.caption2)
 									.foregroundStyle(.secondary)
 									.frame(maxWidth: .infinity, alignment: .trailing)
@@ -1387,6 +1487,7 @@ struct EditTripLog: View {
 									recomputeFuelConsumed()
 								}
 						}
+						StickReadout(depths: endStickDepth, tanks: selectedVehicle?.stickTanks ?? [])
 						}
 						if Vertical.current.id != .aviation && isDieselFamilyFuelType(vehicleDetails?.fuelType ?? "") {
 						HStack{
@@ -1402,7 +1503,7 @@ struct EditTripLog: View {
 							Button {
 								showEndFluidChecks = true
 							} label: {
-								Label(Vertical.current.id == .land ? fluidChecksTitle(endFluidChecks) : "Fluid Checks (\(endCheckedFluidItems.count) completed)", systemImage: "drop.circle")
+								Label(Vertical.current.id == .land ? fluidChecksTitle(endFluidChecks + [endCheckedFluidItems.contains(FluidCheckList.landFuelStick)]) : "Fluid Checks (\(endCheckedFluidItems.count) completed)", systemImage: "drop.circle")
 							}
 							.buttonStyle(.bordered)
 						}
@@ -1418,19 +1519,101 @@ struct EditTripLog: View {
 									rearAxleChecked: $endRearAxleChecked,
 									frontAxleChecked: $endFrontAxleChecked,
 									fuelWaterSeparatorChecked: $endFuelWaterSeparatorChecked,
-									airSystemWaterBleedChecked: $endAirSystemWaterBleedChecked
+									airSystemWaterBleedChecked: $endAirSystemWaterBleedChecked,
+									checkedItems: $endCheckedFluidItems,
+									stickDepths: $endStickDepth,
+									stickTanks: selectedVehicle?.stickTanks ?? []
 								)
 							} else {
 								FluidCheckSheet(checkedItems: $endCheckedFluidItems)
 							}
 						}
+						LabeledContent {
+							Picker("", selection: $overnightStaySelection) {
+								Text("— None —").tag("__none__")
+								ForEach(availableStayTypes, id: \.self) { type in
+									Text(type).tag(type)
+								}
+								Text("New Category...").tag("__new__")
+							}
+							.pickerStyle(.menu)
+							.fixedSize()
+							.onChange(of: overnightStaySelection) { _, newVal in
+								// Choosing a type implies at least one night.
+								if newVal != "__none__" && overnightNights == 0 {
+									overnightNights = 1
+								}
+								if newVal == "__none__" || newVal == "__new__" {
+									overnightStayType = ""
+								} else {
+									overnightStayType = newVal
+								}
+							}
+						} label: {
+							Text("Overnight Stay")
+								.textLabelModified()
+						}
+						if overnightStaySelection == "__new__" {
+							HStack{LabelDataTextview(label: "Category Name", data: $overnightStayType, capitalizeWords: true)}
+						}
+						if overnightStaySelection != "__none__" {
+							LabeledContent {
+								Picker("", selection: $overnightNights) {
+									ForEach(0...60, id: \.self) { n in
+										Text("\(n)").tag(n)
+									}
+								}
+								.pickerStyle(.menu)
+								.fixedSize()
+							} label: {
+								Text("Number of Nights")
+									.textLabelModified()
+							}
+							LabeledContent {
+								Picker("", selection: $overnightNameSelection) {
+									Text("— None —").tag("__none__")
+									ForEach(availableStayNames, id: \.self) { name in
+										Text(name).tag(name)
+									}
+									Text("New Name...").tag("__new__")
+								}
+								.pickerStyle(.menu)
+								.fixedSize()
+								.onChange(of: overnightNameSelection) { _, newVal in
+									if newVal == "__none__" || newVal == "__new__" {
+										overnightStayName = ""
+									} else {
+										overnightStayName = newVal
+									}
+								}
+							} label: {
+								Text("Name")
+									.textLabelModified()
+							}
+							if overnightNameSelection == "__new__" {
+								HStack{LabelDataTextview(label: "New Name", data: $overnightStayName, capitalizeWords: true)}
+							}
+							HStack{LabelDataTextview(label: "Stay Notes", data: $overnightStayNotes)}
+							HStack{LabelDataTextview_Numberpad_Currency(label: "Cost per Night", data: $overnightCostPerNight, fixedWidth: true)}
+							if overnightNights > 0 && overnightCostPerNight > 0 {
+								Text("Total: \((Float(overnightNights) * overnightCostPerNight).formatted(.currency(code: AppCurrency.code)))")
+									.font(.caption2)
+									.foregroundStyle(.secondary)
+									.frame(maxWidth: .infinity, alignment: .trailing)
+							}
+						}
 					}
 				}
+				.id("travelEndSection")
 				
 				CardView {
 					TextFieldNote_FullWidth_3lines(sectionText: "TRAVEL LOG NOTES", prompt: "Enter notes...", data: $tripNotes)
 				}
 				
+				CardView {
+					AttachmentsSection(ownerType: "TripLog2", ownerKey: dataSet.logName)
+				}
+
 				CardView {
 					VStack {
 #if os(macOS)
@@ -1466,6 +1649,26 @@ struct EditTripLog: View {
 			}
 
 			.onAppear {
+				if let target = scrollTargetOnOpen {
+					scrollTargetOnOpen = nil
+					let newStop = (1...6).first { !stopIsActive($0) } ?? 6
+					let now = Date()
+					if target == .travelEnd {
+						// "End Travel Day": arrival is now.
+						tripDateTimeEnd = now
+					} else {
+						// "Add Stop": arrival at the new stop is now. Marked as set so typing fuel
+						// or a reason later doesn't reseed it from the departure time.
+						setStopArrival(newStop, to: now)
+						stopTimeTouched.insert(newStop)
+						seededStops.insert(newStop)
+					}
+					let anchorID = target == .travelEnd ? "travelEndSection" : "stop\(newStop)"
+					Task { @MainActor in
+						try? await Task.sleep(nanoseconds: 500_000_000)
+						withAnimation { scrollProxy.scrollTo(anchorID, anchor: .top) }
+					}
+				}
 				loadUnitsIfNeeded()
 				loadAvailableGroups()
 				loadAvailableFuelLogs()
@@ -1498,12 +1701,12 @@ struct EditTripLog: View {
 					fuelPrice1 = d.fuelPrice; fuelOdometer1 = d.fuelOdometer; fuelEngHours1 = d.fuelEngHours
 					fuelLocation1 = d.fuelLocation; oilAdded1 = d.oilAdded; defAdded1 = d.defAdded
 					stopTankAdded1 = d.tankAdded; stopEngineOilAdded1 = d.engineOilAdded; stopDeiceFluidAdded1 = d.deiceFluidAdded; stopHydraulicFluidAdded1 = d.hydraulicFluidAdded; stopBrakeFluidAdded1 = d.brakeFluidAdded; stopEngineTach1 = d.engineTach
-					fuelNotes1 = d.fuelNotes; oilChecked1 = d.oilChecked; engineCoolantChecked1 = d.engineCoolantChecked; secondaryCoolantChecked1 = d.secondaryCoolantChecked; powerSteeringChecked1 = d.powerSteeringChecked; brakeFluidChecked1 = d.brakeFluidChecked; transmissionFluidChecked1 = d.transmissionFluidChecked; rearAxleChecked1 = d.rearAxleChecked; frontAxleChecked1 = d.frontAxleChecked; fuelWaterSeparatorChecked1 = d.fuelWaterSeparatorChecked; airSystemWaterBleedChecked1 = d.airSystemWaterBleedChecked; checkedFluidItems1 = Set(d.checkedFluidItems); fuelDateTime1 = d.fuelDateTime
+					fuelNotes1 = d.fuelNotes; oilChecked1 = d.oilChecked; engineCoolantChecked1 = d.engineCoolantChecked; secondaryCoolantChecked1 = d.secondaryCoolantChecked; powerSteeringChecked1 = d.powerSteeringChecked; brakeFluidChecked1 = d.brakeFluidChecked; transmissionFluidChecked1 = d.transmissionFluidChecked; rearAxleChecked1 = d.rearAxleChecked; frontAxleChecked1 = d.frontAxleChecked; fuelWaterSeparatorChecked1 = d.fuelWaterSeparatorChecked; airSystemWaterBleedChecked1 = d.airSystemWaterBleedChecked; checkedFluidItems1 = Set(d.checkedFluidItems); stickDepth1 = d.stickDepth; fuelDateTime1 = d.fuelDateTime
 					fuelStop1Image1 = d.image1; fuelStop1Image2 = d.image2; fuelStop1Image3 = d.image3
 					stopFuelLevelStart1 = d.fuelLevelStart; stopFuelLevelEnd1 = d.fuelLevelEnd; stopDefLevel1 = d.defLevel; stopFuelType1 = d.fuelType
 					stopFuelQtyStart1 = d.fuelQuantityStart; stopFuelQtyEnd1 = d.fuelQuantityEnd; stopDefQty1 = defQuantityOrDerived(d, capacity: Float(vehicleDetails?.defCapacity ?? 0))
 					stopDefLevelStart1 = d.defLevelStart; stopDefQtyStart1 = d.defQuantityStart
-					stopDefPrice1 = d.defPrice
+					stopDefPrice1 = d.defPrice; loadStopFleet(1, d)
 					if let exit = d.fuelExitTime { fuelExitTime1 = max(exit, fuelDateTime1) }
 					createFuelLog1 = true
 				}
@@ -1512,12 +1715,12 @@ struct EditTripLog: View {
 					fuelPrice2 = d.fuelPrice; fuelOdometer2 = d.fuelOdometer; fuelEngHours2 = d.fuelEngHours
 					fuelLocation2 = d.fuelLocation; oilAdded2 = d.oilAdded; defAdded2 = d.defAdded
 					stopTankAdded2 = d.tankAdded; stopEngineOilAdded2 = d.engineOilAdded; stopDeiceFluidAdded2 = d.deiceFluidAdded; stopHydraulicFluidAdded2 = d.hydraulicFluidAdded; stopBrakeFluidAdded2 = d.brakeFluidAdded; stopEngineTach2 = d.engineTach
-					fuelNotes2 = d.fuelNotes; oilChecked2 = d.oilChecked; engineCoolantChecked2 = d.engineCoolantChecked; secondaryCoolantChecked2 = d.secondaryCoolantChecked; powerSteeringChecked2 = d.powerSteeringChecked; brakeFluidChecked2 = d.brakeFluidChecked; transmissionFluidChecked2 = d.transmissionFluidChecked; rearAxleChecked2 = d.rearAxleChecked; frontAxleChecked2 = d.frontAxleChecked; fuelWaterSeparatorChecked2 = d.fuelWaterSeparatorChecked; airSystemWaterBleedChecked2 = d.airSystemWaterBleedChecked; checkedFluidItems2 = Set(d.checkedFluidItems); fuelDateTime2 = d.fuelDateTime
+					fuelNotes2 = d.fuelNotes; oilChecked2 = d.oilChecked; engineCoolantChecked2 = d.engineCoolantChecked; secondaryCoolantChecked2 = d.secondaryCoolantChecked; powerSteeringChecked2 = d.powerSteeringChecked; brakeFluidChecked2 = d.brakeFluidChecked; transmissionFluidChecked2 = d.transmissionFluidChecked; rearAxleChecked2 = d.rearAxleChecked; frontAxleChecked2 = d.frontAxleChecked; fuelWaterSeparatorChecked2 = d.fuelWaterSeparatorChecked; airSystemWaterBleedChecked2 = d.airSystemWaterBleedChecked; checkedFluidItems2 = Set(d.checkedFluidItems); stickDepth2 = d.stickDepth; fuelDateTime2 = d.fuelDateTime
 					fuelStop2Image1 = d.image1; fuelStop2Image2 = d.image2; fuelStop2Image3 = d.image3
 					stopFuelLevelStart2 = d.fuelLevelStart; stopFuelLevelEnd2 = d.fuelLevelEnd; stopDefLevel2 = d.defLevel; stopFuelType2 = d.fuelType
 					stopFuelQtyStart2 = d.fuelQuantityStart; stopFuelQtyEnd2 = d.fuelQuantityEnd; stopDefQty2 = defQuantityOrDerived(d, capacity: Float(vehicleDetails?.defCapacity ?? 0))
 					stopDefLevelStart2 = d.defLevelStart; stopDefQtyStart2 = d.defQuantityStart
-					stopDefPrice2 = d.defPrice
+					stopDefPrice2 = d.defPrice; loadStopFleet(2, d)
 					if let exit = d.fuelExitTime { fuelExitTime2 = max(exit, fuelDateTime2) }
 					createFuelLog2 = true
 				}
@@ -1526,12 +1729,12 @@ struct EditTripLog: View {
 					fuelPrice3 = d.fuelPrice; fuelOdometer3 = d.fuelOdometer; fuelEngHours3 = d.fuelEngHours
 					fuelLocation3 = d.fuelLocation; oilAdded3 = d.oilAdded; defAdded3 = d.defAdded
 					stopTankAdded3 = d.tankAdded; stopEngineOilAdded3 = d.engineOilAdded; stopDeiceFluidAdded3 = d.deiceFluidAdded; stopHydraulicFluidAdded3 = d.hydraulicFluidAdded; stopBrakeFluidAdded3 = d.brakeFluidAdded; stopEngineTach3 = d.engineTach
-					fuelNotes3 = d.fuelNotes; oilChecked3 = d.oilChecked; engineCoolantChecked3 = d.engineCoolantChecked; secondaryCoolantChecked3 = d.secondaryCoolantChecked; powerSteeringChecked3 = d.powerSteeringChecked; brakeFluidChecked3 = d.brakeFluidChecked; transmissionFluidChecked3 = d.transmissionFluidChecked; rearAxleChecked3 = d.rearAxleChecked; frontAxleChecked3 = d.frontAxleChecked; fuelWaterSeparatorChecked3 = d.fuelWaterSeparatorChecked; airSystemWaterBleedChecked3 = d.airSystemWaterBleedChecked; checkedFluidItems3 = Set(d.checkedFluidItems); fuelDateTime3 = d.fuelDateTime
+					fuelNotes3 = d.fuelNotes; oilChecked3 = d.oilChecked; engineCoolantChecked3 = d.engineCoolantChecked; secondaryCoolantChecked3 = d.secondaryCoolantChecked; powerSteeringChecked3 = d.powerSteeringChecked; brakeFluidChecked3 = d.brakeFluidChecked; transmissionFluidChecked3 = d.transmissionFluidChecked; rearAxleChecked3 = d.rearAxleChecked; frontAxleChecked3 = d.frontAxleChecked; fuelWaterSeparatorChecked3 = d.fuelWaterSeparatorChecked; airSystemWaterBleedChecked3 = d.airSystemWaterBleedChecked; checkedFluidItems3 = Set(d.checkedFluidItems); stickDepth3 = d.stickDepth; fuelDateTime3 = d.fuelDateTime
 					fuelStop3Image1 = d.image1; fuelStop3Image2 = d.image2; fuelStop3Image3 = d.image3
 					stopFuelLevelStart3 = d.fuelLevelStart; stopFuelLevelEnd3 = d.fuelLevelEnd; stopDefLevel3 = d.defLevel; stopFuelType3 = d.fuelType
 					stopFuelQtyStart3 = d.fuelQuantityStart; stopFuelQtyEnd3 = d.fuelQuantityEnd; stopDefQty3 = defQuantityOrDerived(d, capacity: Float(vehicleDetails?.defCapacity ?? 0))
 					stopDefLevelStart3 = d.defLevelStart; stopDefQtyStart3 = d.defQuantityStart
-					stopDefPrice3 = d.defPrice
+					stopDefPrice3 = d.defPrice; loadStopFleet(3, d)
 					if let exit = d.fuelExitTime { fuelExitTime3 = max(exit, fuelDateTime3) }
 					createFuelLog3 = true
 				}
@@ -1540,12 +1743,12 @@ struct EditTripLog: View {
 					fuelPrice4 = d.fuelPrice; fuelOdometer4 = d.fuelOdometer; fuelEngHours4 = d.fuelEngHours
 					fuelLocation4 = d.fuelLocation; oilAdded4 = d.oilAdded; defAdded4 = d.defAdded
 					stopTankAdded4 = d.tankAdded; stopEngineOilAdded4 = d.engineOilAdded; stopDeiceFluidAdded4 = d.deiceFluidAdded; stopHydraulicFluidAdded4 = d.hydraulicFluidAdded; stopBrakeFluidAdded4 = d.brakeFluidAdded; stopEngineTach4 = d.engineTach
-					fuelNotes4 = d.fuelNotes; oilChecked4 = d.oilChecked; engineCoolantChecked4 = d.engineCoolantChecked; secondaryCoolantChecked4 = d.secondaryCoolantChecked; powerSteeringChecked4 = d.powerSteeringChecked; brakeFluidChecked4 = d.brakeFluidChecked; transmissionFluidChecked4 = d.transmissionFluidChecked; rearAxleChecked4 = d.rearAxleChecked; frontAxleChecked4 = d.frontAxleChecked; fuelWaterSeparatorChecked4 = d.fuelWaterSeparatorChecked; airSystemWaterBleedChecked4 = d.airSystemWaterBleedChecked; checkedFluidItems4 = Set(d.checkedFluidItems); fuelDateTime4 = d.fuelDateTime
+					fuelNotes4 = d.fuelNotes; oilChecked4 = d.oilChecked; engineCoolantChecked4 = d.engineCoolantChecked; secondaryCoolantChecked4 = d.secondaryCoolantChecked; powerSteeringChecked4 = d.powerSteeringChecked; brakeFluidChecked4 = d.brakeFluidChecked; transmissionFluidChecked4 = d.transmissionFluidChecked; rearAxleChecked4 = d.rearAxleChecked; frontAxleChecked4 = d.frontAxleChecked; fuelWaterSeparatorChecked4 = d.fuelWaterSeparatorChecked; airSystemWaterBleedChecked4 = d.airSystemWaterBleedChecked; checkedFluidItems4 = Set(d.checkedFluidItems); stickDepth4 = d.stickDepth; fuelDateTime4 = d.fuelDateTime
 					fuelStop4Image1 = d.image1; fuelStop4Image2 = d.image2; fuelStop4Image3 = d.image3
 					stopFuelLevelStart4 = d.fuelLevelStart; stopFuelLevelEnd4 = d.fuelLevelEnd; stopDefLevel4 = d.defLevel; stopFuelType4 = d.fuelType
 					stopFuelQtyStart4 = d.fuelQuantityStart; stopFuelQtyEnd4 = d.fuelQuantityEnd; stopDefQty4 = defQuantityOrDerived(d, capacity: Float(vehicleDetails?.defCapacity ?? 0))
 					stopDefLevelStart4 = d.defLevelStart; stopDefQtyStart4 = d.defQuantityStart
-					stopDefPrice4 = d.defPrice
+					stopDefPrice4 = d.defPrice; loadStopFleet(4, d)
 					if let exit = d.fuelExitTime { fuelExitTime4 = max(exit, fuelDateTime4) }
 					createFuelLog4 = true
 				}
@@ -1554,12 +1757,12 @@ struct EditTripLog: View {
 					fuelPrice5 = d.fuelPrice; fuelOdometer5 = d.fuelOdometer; fuelEngHours5 = d.fuelEngHours
 					fuelLocation5 = d.fuelLocation; oilAdded5 = d.oilAdded; defAdded5 = d.defAdded
 					stopTankAdded5 = d.tankAdded; stopEngineOilAdded5 = d.engineOilAdded; stopDeiceFluidAdded5 = d.deiceFluidAdded; stopHydraulicFluidAdded5 = d.hydraulicFluidAdded; stopBrakeFluidAdded5 = d.brakeFluidAdded; stopEngineTach5 = d.engineTach
-					fuelNotes5 = d.fuelNotes; oilChecked5 = d.oilChecked; engineCoolantChecked5 = d.engineCoolantChecked; secondaryCoolantChecked5 = d.secondaryCoolantChecked; powerSteeringChecked5 = d.powerSteeringChecked; brakeFluidChecked5 = d.brakeFluidChecked; transmissionFluidChecked5 = d.transmissionFluidChecked; rearAxleChecked5 = d.rearAxleChecked; frontAxleChecked5 = d.frontAxleChecked; fuelWaterSeparatorChecked5 = d.fuelWaterSeparatorChecked; airSystemWaterBleedChecked5 = d.airSystemWaterBleedChecked; checkedFluidItems5 = Set(d.checkedFluidItems); fuelDateTime5 = d.fuelDateTime
+					fuelNotes5 = d.fuelNotes; oilChecked5 = d.oilChecked; engineCoolantChecked5 = d.engineCoolantChecked; secondaryCoolantChecked5 = d.secondaryCoolantChecked; powerSteeringChecked5 = d.powerSteeringChecked; brakeFluidChecked5 = d.brakeFluidChecked; transmissionFluidChecked5 = d.transmissionFluidChecked; rearAxleChecked5 = d.rearAxleChecked; frontAxleChecked5 = d.frontAxleChecked; fuelWaterSeparatorChecked5 = d.fuelWaterSeparatorChecked; airSystemWaterBleedChecked5 = d.airSystemWaterBleedChecked; checkedFluidItems5 = Set(d.checkedFluidItems); stickDepth5 = d.stickDepth; fuelDateTime5 = d.fuelDateTime
 					fuelStop5Image1 = d.image1; fuelStop5Image2 = d.image2; fuelStop5Image3 = d.image3
 					stopFuelLevelStart5 = d.fuelLevelStart; stopFuelLevelEnd5 = d.fuelLevelEnd; stopDefLevel5 = d.defLevel; stopFuelType5 = d.fuelType
 					stopFuelQtyStart5 = d.fuelQuantityStart; stopFuelQtyEnd5 = d.fuelQuantityEnd; stopDefQty5 = defQuantityOrDerived(d, capacity: Float(vehicleDetails?.defCapacity ?? 0))
 					stopDefLevelStart5 = d.defLevelStart; stopDefQtyStart5 = d.defQuantityStart
-					stopDefPrice5 = d.defPrice
+					stopDefPrice5 = d.defPrice; loadStopFleet(5, d)
 					if let exit = d.fuelExitTime { fuelExitTime5 = max(exit, fuelDateTime5) }
 					createFuelLog5 = true
 				}
@@ -1568,12 +1771,12 @@ struct EditTripLog: View {
 					fuelPrice6 = d.fuelPrice; fuelOdometer6 = d.fuelOdometer; fuelEngHours6 = d.fuelEngHours
 					fuelLocation6 = d.fuelLocation; oilAdded6 = d.oilAdded; defAdded6 = d.defAdded
 					stopTankAdded6 = d.tankAdded; stopEngineOilAdded6 = d.engineOilAdded; stopDeiceFluidAdded6 = d.deiceFluidAdded; stopHydraulicFluidAdded6 = d.hydraulicFluidAdded; stopBrakeFluidAdded6 = d.brakeFluidAdded; stopEngineTach6 = d.engineTach
-					fuelNotes6 = d.fuelNotes; oilChecked6 = d.oilChecked; engineCoolantChecked6 = d.engineCoolantChecked; secondaryCoolantChecked6 = d.secondaryCoolantChecked; powerSteeringChecked6 = d.powerSteeringChecked; brakeFluidChecked6 = d.brakeFluidChecked; transmissionFluidChecked6 = d.transmissionFluidChecked; rearAxleChecked6 = d.rearAxleChecked; frontAxleChecked6 = d.frontAxleChecked; fuelWaterSeparatorChecked6 = d.fuelWaterSeparatorChecked; airSystemWaterBleedChecked6 = d.airSystemWaterBleedChecked; checkedFluidItems6 = Set(d.checkedFluidItems); fuelDateTime6 = d.fuelDateTime
+					fuelNotes6 = d.fuelNotes; oilChecked6 = d.oilChecked; engineCoolantChecked6 = d.engineCoolantChecked; secondaryCoolantChecked6 = d.secondaryCoolantChecked; powerSteeringChecked6 = d.powerSteeringChecked; brakeFluidChecked6 = d.brakeFluidChecked; transmissionFluidChecked6 = d.transmissionFluidChecked; rearAxleChecked6 = d.rearAxleChecked; frontAxleChecked6 = d.frontAxleChecked; fuelWaterSeparatorChecked6 = d.fuelWaterSeparatorChecked; airSystemWaterBleedChecked6 = d.airSystemWaterBleedChecked; checkedFluidItems6 = Set(d.checkedFluidItems); stickDepth6 = d.stickDepth; fuelDateTime6 = d.fuelDateTime
 					fuelStop6Image1 = d.image1; fuelStop6Image2 = d.image2; fuelStop6Image3 = d.image3
 					stopFuelLevelStart6 = d.fuelLevelStart; stopFuelLevelEnd6 = d.fuelLevelEnd; stopDefLevel6 = d.defLevel; stopFuelType6 = d.fuelType
 					stopFuelQtyStart6 = d.fuelQuantityStart; stopFuelQtyEnd6 = d.fuelQuantityEnd; stopDefQty6 = defQuantityOrDerived(d, capacity: Float(vehicleDetails?.defCapacity ?? 0))
 					stopDefLevelStart6 = d.defLevelStart; stopDefQtyStart6 = d.defQuantityStart
-					stopDefPrice6 = d.defPrice
+					stopDefPrice6 = d.defPrice; loadStopFleet(6, d)
 					if let exit = d.fuelExitTime { fuelExitTime6 = max(exit, fuelDateTime6) }
 					createFuelLog6 = true
 				}
@@ -1596,18 +1799,12 @@ struct EditTripLog: View {
 			// ...edit form... } else { ...read-only details... }`, and a first attempt at this
 			// wired these same handlers onto the details-mode container below by mistake, where
 			// they can never fire while the pilot is actually editing a stop.
-			.onChange(of: fuelAdded1) { old, new in if old == 0, new > 0 { seedStopDateTime(1) }; if new > 0 { syncSequentialTripValues() } }
-			.onChange(of: stopReason1) { old, new in if old.isEmpty, !new.isEmpty { seedStopDateTime(1) }; if !new.isEmpty { syncSequentialTripValues() } }
-			.onChange(of: fuelAdded2) { old, new in if old == 0, new > 0 { seedStopDateTime(2) }; if new > 0 { syncSequentialTripValues() } }
-			.onChange(of: stopReason2) { old, new in if old.isEmpty, !new.isEmpty { seedStopDateTime(2) }; if !new.isEmpty { syncSequentialTripValues() } }
-			.onChange(of: fuelAdded3) { old, new in if old == 0, new > 0 { seedStopDateTime(3) }; if new > 0 { syncSequentialTripValues() } }
-			.onChange(of: stopReason3) { old, new in if old.isEmpty, !new.isEmpty { seedStopDateTime(3) }; if !new.isEmpty { syncSequentialTripValues() } }
-			.onChange(of: fuelAdded4) { old, new in if old == 0, new > 0 { seedStopDateTime(4) }; if new > 0 { syncSequentialTripValues() } }
-			.onChange(of: stopReason4) { old, new in if old.isEmpty, !new.isEmpty { seedStopDateTime(4) }; if !new.isEmpty { syncSequentialTripValues() } }
-			.onChange(of: fuelAdded5) { old, new in if old == 0, new > 0 { seedStopDateTime(5) }; if new > 0 { syncSequentialTripValues() } }
-			.onChange(of: stopReason5) { old, new in if old.isEmpty, !new.isEmpty { seedStopDateTime(5) }; if !new.isEmpty { syncSequentialTripValues() } }
-			.onChange(of: fuelAdded6) { old, new in if old == 0, new > 0 { seedStopDateTime(6) }; if new > 0 { syncSequentialTripValues() } }
-			.onChange(of: stopReason6) { old, new in if old.isEmpty, !new.isEmpty { seedStopDateTime(6) }; if !new.isEmpty { syncSequentialTripValues() } }
+			.modifier(StopSeedModifier(
+				fuelAdded: [fuelAdded1, fuelAdded2, fuelAdded3, fuelAdded4, fuelAdded5, fuelAdded6],
+				stopReason: [stopReason1, stopReason2, stopReason3, stopReason4, stopReason5, stopReason6],
+				seed: { seedStopDateTime($0) },
+				sync: { syncSequentialTripValues() }
+			))
 			.toolbar {
 				ToolbarItem(placement: .automatic) {
 					Button(isEditing ? "Cancel" : "Edit") {isEditing.toggle()}
@@ -1621,14 +1818,38 @@ struct EditTripLog: View {
 						// Give the field one run-loop turn to publish its committed
 						// value into @State, then persist and leave edit mode.
 						DispatchQueue.main.async {
-							updateItem()
-							isEditing = false
+							let oldName = dataSet.logName
+							if oldName != logName && hasLinkedRecords(oldName) {
+								showingRenameChoice = true
+							} else {
+								updateItem()
+								isEditing = false
+							}
 						}
 					}
 					.buttonStyle(GrowingButton(buttonColor: Color.red))
+					.confirmationDialog(
+						"Travel Log Name Changed",
+						isPresented: $showingRenameChoice,
+						titleVisibility: .visible
+					) {
+						Button("Update Linked Attachments") {
+							renameLinkedRecords(from: dataSet.logName, to: logName)
+							updateItem()
+							isEditing = false
+						}
+						Button("Save Without Updating Links", role: .destructive) {
+							updateItem()
+							isEditing = false
+						}
+						Button("Cancel", role: .cancel) { }
+					} message: {
+						Text("Renaming \"\(dataSet.logName)\" to \"\(logName)\" will break its link to any attachments unless they're updated to the new name. Update them now?")
+					}
 				}
 			}
 			
+			}
 		} else {
 			
 			// MARK: - Details Mode UI
@@ -1665,7 +1886,7 @@ struct EditTripLog: View {
 									stopDefQty1 = defQuantityOrDerived(fuelLogData, capacity: Float(vehicleDetails?.defCapacity ?? 0))
 									stopDefLevelStart1 = fuelLogData.defLevelStart
 									stopDefQtyStart1 = fuelLogData.defQuantityStart
-									stopDefPrice1 = fuelLogData.defPrice
+									stopDefPrice1 = fuelLogData.defPrice; loadStopFleet(1, fuelLogData)
 									if let exit = fuelLogData.fuelExitTime { fuelExitTime1 = max(exit, fuelDateTime1) }
 									createFuelLog1 = true
 								}
@@ -1693,7 +1914,7 @@ struct EditTripLog: View {
 									stopDefQty2 = defQuantityOrDerived(fuelLogData, capacity: Float(vehicleDetails?.defCapacity ?? 0))
 									stopDefLevelStart2 = fuelLogData.defLevelStart
 									stopDefQtyStart2 = fuelLogData.defQuantityStart
-									stopDefPrice2 = fuelLogData.defPrice
+									stopDefPrice2 = fuelLogData.defPrice; loadStopFleet(2, fuelLogData)
 									if let exit = fuelLogData.fuelExitTime { fuelExitTime2 = max(exit, fuelDateTime2) }
 									createFuelLog2 = true
 								}
@@ -1721,7 +1942,7 @@ struct EditTripLog: View {
 									stopDefQty3 = defQuantityOrDerived(fuelLogData, capacity: Float(vehicleDetails?.defCapacity ?? 0))
 									stopDefLevelStart3 = fuelLogData.defLevelStart
 									stopDefQtyStart3 = fuelLogData.defQuantityStart
-									stopDefPrice3 = fuelLogData.defPrice
+									stopDefPrice3 = fuelLogData.defPrice; loadStopFleet(3, fuelLogData)
 									if let exit = fuelLogData.fuelExitTime { fuelExitTime3 = max(exit, fuelDateTime3) }
 									createFuelLog3 = true
 								}
@@ -1749,7 +1970,7 @@ struct EditTripLog: View {
 									stopDefQty4 = defQuantityOrDerived(fuelLogData, capacity: Float(vehicleDetails?.defCapacity ?? 0))
 									stopDefLevelStart4 = fuelLogData.defLevelStart
 									stopDefQtyStart4 = fuelLogData.defQuantityStart
-									stopDefPrice4 = fuelLogData.defPrice
+									stopDefPrice4 = fuelLogData.defPrice; loadStopFleet(4, fuelLogData)
 									if let exit = fuelLogData.fuelExitTime { fuelExitTime4 = max(exit, fuelDateTime4) }
 									createFuelLog4 = true
 								}
@@ -1777,7 +1998,7 @@ struct EditTripLog: View {
 									stopDefQty5 = defQuantityOrDerived(fuelLogData, capacity: Float(vehicleDetails?.defCapacity ?? 0))
 									stopDefLevelStart5 = fuelLogData.defLevelStart
 									stopDefQtyStart5 = fuelLogData.defQuantityStart
-									stopDefPrice5 = fuelLogData.defPrice
+									stopDefPrice5 = fuelLogData.defPrice; loadStopFleet(5, fuelLogData)
 									if let exit = fuelLogData.fuelExitTime { fuelExitTime5 = max(exit, fuelDateTime5) }
 									createFuelLog5 = true
 								}
@@ -1805,7 +2026,7 @@ struct EditTripLog: View {
 									stopDefQty6 = defQuantityOrDerived(fuelLogData, capacity: Float(vehicleDetails?.defCapacity ?? 0))
 									stopDefLevelStart6 = fuelLogData.defLevelStart
 									stopDefQtyStart6 = fuelLogData.defQuantityStart
-									stopDefPrice6 = fuelLogData.defPrice
+									stopDefPrice6 = fuelLogData.defPrice; loadStopFleet(6, fuelLogData)
 									if let exit = fuelLogData.fuelExitTime { fuelExitTime6 = max(exit, fuelDateTime6) }
 									createFuelLog6 = true
 								}
@@ -1817,6 +2038,7 @@ struct EditTripLog: View {
 						HStack{LabelDataText(label: Vertical.current.assetSingular, data: Functions().getVehicleDisplayName(vehicleId: dataSet.vehicleId, context: modelContext))}
 						if dataSet.vehicleTowed && Vertical.current.id != .aviation {
 							HStack{LabelDataText(label: "Towed \(Vertical.current.assetSingular)", data: Functions().getVehicleDisplayName(vehicleId: dataSet.vehicleIdTowed, context: modelContext))}
+							HStack{LabelDataText(label: "Towed to Date", data: "\(towedDistanceToDate(for: dataSet.vehicleIdTowed, includeCurrentTrip: false).formatted()) \(unit(UnitIndex.distance))")}
 						}
 							HStack{ LabelDataText(label: "Status", data: dataSet.inactive ? "Inactive" : "Active") }
 					}
@@ -1830,7 +2052,7 @@ struct EditTripLog: View {
 							HStack{LabelDataText(label: "Location", data: "\(dataSet.locationStart)")}
 						}
 						if Vertical.current.visibleFieldGroups.contains(.odometer) {
-							HStack{LabelDataText(label: Vertical.current.distanceMeterLabel, data: "\(dataSet.odometerStart) \(unit(UnitIndex.distance))")}
+							HStack{LabelDataText(label: Vertical.current.distanceMeterLabel, data: "\(localizedDecimal(dataSet.odometerStartValue, 1)) \(unit(UnitIndex.distance))")}
 						}
 						if dataSet.engHoursStart > 0 {
 							HStack{LabelDataNumber(label: "\(Vertical.current.hoursMeterLabel):", data: dataSet.engHoursStart, fractionalLength: 1)}
@@ -1849,6 +2071,7 @@ struct EditTripLog: View {
 							}
 						} else if dataSet.fuelLevelStart != "" {
 							HStack{LabelDataText(label: "Fuel Level", data: quantityText(dataSet.fuelQuantityStart, unitLabel: unit(UnitIndex.fuel)))}
+							StickReadout(depths: StickDepths.unpack(dataSet.startStickDepthsPacked), tanks: selectedVehicle?.stickTanks ?? [])
 						}
 						if Vertical.current.id != .aviation {
 							let defQtyStart = dataSet.defQuantityStart > 0
@@ -1875,6 +2098,9 @@ struct EditTripLog: View {
 						if !startChecks.isEmpty {
 							HStack{LabelDataText(label: "Fluids Checked", data: startChecks)}
 						}
+						if Vertical.current.id == .land, let stick = stickText(packed: dataSet.startCheckedFluidItemsPacked, depths: StickDepths.unpack(dataSet.startStickDepthsPacked)) {
+							HStack{LabelDataText(label: "Fuel Tank Stick", data: stick)}
+						}
 					}
 				}
 				
@@ -1885,32 +2111,47 @@ struct EditTripLog: View {
 						SectionBanner(label: "ENROUTE STOPS", color: .tripPhaseStop)
 						if dataSet.fuelAdded1 > 0 || !stopReason1.isEmpty {
 						VStack(alignment: .leading, spacing: 4) {
-							if !stopReason1.isEmpty { HStack{LabelDataText(label: "Reason", data: stopReason1)} }
-							if !fuelLocation1.isEmpty { HStack{LabelDataText(label: "Location", data: fuelLocation1)} }
-							HStack{LabelDataText(label: "Arrive", data: "\(functions.formatDate_DDMMMyy_HHmm(date: fuelDateTime1))")}
-							if fuelExitTime1 > fuelDateTime1 {
-								HStack{LabelDataText(label: "Depart", data: "\(functions.formatDate_DDMMMyy_HHmm(date: fuelExitTime1))")}
-								HStack{LabelDataText(label: "Stopped Time", data: stoppedTimeText(from: fuelDateTime1, to: fuelExitTime1))}
+							StatsBox(title: stopReason1.isEmpty ? "STOP DETAILS" : "STOP DETAILS - \(stopReason1.uppercased())", color: Color.blue) {
+								if !fuelLocation1.isEmpty { HStack{LabelDataText(label: "Location", data: fuelLocation1)} }
+								HStack{LabelDataText(label: "Arrive", data: "\(functions.formatDate_DDMMMyy_HHmm(date: fuelDateTime1))")}
+								if fuelExitTime1 > fuelDateTime1 {
+									HStack{LabelDataText(label: "Depart", data: "\(functions.formatDate_DDMMMyy_HHmm(date: fuelExitTime1))")}
+									HStack{LabelDataText(label: "Stopped Time", data: stoppedTimeText(from: fuelDateTime1, to: fuelExitTime1))}
+								}
+								if !stopComment1.isEmpty { HStack{LabelDataText(label: "Notes", data: stopComment1)} }
+								if !fuelAdded1Log.isEmpty, Vertical.current.visibleFieldGroups.contains(.odometer), fuelOdometer1 > 0 { HStack{LabelDataText(label: "Odometer", data: "\(Int(fuelOdometer1)) \(unit(UnitIndex.distance))")} }
 							}
-							if !stopComment1.isEmpty { HStack{LabelDataText(label: "Notes", data: stopComment1)} }
-							if !fuelAdded1Log.isEmpty, Vertical.current.visibleFieldGroups.contains(.odometer), fuelOdometer1 > 0 { HStack{LabelDataText(label: "Odometer", data: "\(Int(fuelOdometer1)) \(unit(UnitIndex.distance))")} }
-							if stopReason1 == "Fuel" && dataSet.fuelAdded1 > 0 {
-								HStack{LabelDataNumber(label: "Fuel (\(unit(UnitIndex.fuel)))", data: dataSet.fuelAdded1, fractionalLength: 1)}
-							}
-							if !fuelAdded1Log.isEmpty {
-								if !stopFuelType1.isEmpty { HStack{LabelDataText(label: "  Fuel Type", data: stopFuelType1)} }
-								ForEach(1...stopEngineCount, id: \.self) { engineNumber in let tach = engineNumber <= stopEngineTach1.count ? stopEngineTach1[engineNumber - 1] : 0; if tach > 0 { HStack{LabelDataNumber(label: "  \(stopEngineNameShort(engineNumber)) Tach", data: tach, fractionalLength: 1)} } }
-								let fuelStartText1 = quantityText(stopFuelQtyStart1, unitLabel: unit(UnitIndex.fuel))
-								let fuelEndText1 = quantityText(stopFuelQtyEnd1, unitLabel: unit(UnitIndex.fuel))
-								HStack{LabelDataText(label: "  Fuel Level", data: "\(fuelStartText1) to \(fuelEndText1)")}
-								if vehicleFuelTankCount > 1 {
-									ForEach(1...vehicleFuelTankCount, id: \.self) { tankNumber in
-										let added = tankNumber <= stopTankAdded1.count ? stopTankAdded1[tankNumber - 1] : 0
-										if added > 0 {
-											HStack{LabelDataNumber(label: "  \(fuelTankName(tankNumber)) Added", data: added, fractionalLength: 1)}
+							if (stopReason1 == "Fuel" && dataSet.fuelAdded1 > 0) || !fuelAdded1Log.isEmpty {
+								StatsBox(title: "FUEL", color: Color.orange) {
+								if stopReason1 == "Fuel" && dataSet.fuelAdded1 > 0 {
+									HStack{LabelDataNumber(label: "Fuel (\(unit(UnitIndex.fuel)))", data: dataSet.fuelAdded1, fractionalLength: 1)}
+								}
+								if !fuelAdded1Log.isEmpty {
+									if !stopFuelType1.isEmpty { HStack{LabelDataText(label: "  Fuel Type", data: stopFuelType1)} }
+									ForEach(1...stopEngineCount, id: \.self) { engineNumber in let tach = engineNumber <= stopEngineTach1.count ? stopEngineTach1[engineNumber - 1] : 0; if tach > 0 { HStack{LabelDataNumber(label: "  \(stopEngineNameShort(engineNumber)) Tach", data: tach, fractionalLength: 1)} } }
+									let fuelStartText1 = quantityText(stopFuelQtyStart1, unitLabel: unit(UnitIndex.fuel))
+									let fuelEndText1 = quantityText(stopFuelQtyEnd1, unitLabel: unit(UnitIndex.fuel))
+									HStack{LabelDataText(label: "  Fuel Level", data: "\(fuelStartText1) to \(fuelEndText1)")}
+									StickReadout(depths: stickDepth1, tanks: selectedVehicle?.stickTanks ?? [])
+									if vehicleFuelTankCount > 1 {
+										ForEach(1...vehicleFuelTankCount, id: \.self) { tankNumber in
+											let added = tankNumber <= stopTankAdded1.count ? stopTankAdded1[tankNumber - 1] : 0
+											if added > 0 {
+												HStack{LabelDataNumber(label: "  \(fuelTankName(tankNumber)) Added", data: added, fractionalLength: 1)}
+											}
 										}
 									}
 								}
+								}
+							}
+							if fuelPrice1 > 0 || !(stopFleetCards[1] ?? "").isEmpty {
+								StatsBox(title: "COST", color: Color.green) {
+								if fuelPrice1 > 0 { HStack{LabelDataCurrency(label: "Pump Price", data: fuelPrice1, unit: "/ \(unit(UnitIndex.fuel))")} }
+								stopFleetDetails(1)
+								}
+							}
+							if !fuelAdded1Log.isEmpty && stopHasFluids(1) {
+								StatsBox(title: "FLUIDS", color: Color.gray) {
 								ForEach(1...stopEngineCount, id: \.self) { engineNumber in
 									let amount = engineNumber <= stopEngineOilAdded1.count ? stopEngineOilAdded1[engineNumber - 1] : 0
 									if amount > 0 {
@@ -1942,6 +2183,7 @@ struct EditTripLog: View {
 										HStack{LabelDataText(label: "  DEF Level", data: quantityText(stopDefQty1, unitLabel: unit(UnitIndex.def)))}
 									}
 								}
+														}
 							}
 							if fuelStop1Image1 != nil || fuelStop1Image2 != nil || fuelStop1Image3 != nil {
 								HStack(spacing: 8) {
@@ -1963,32 +2205,47 @@ struct EditTripLog: View {
 						}
 						if dataSet.fuelAdded2 > 0 || !stopReason2.isEmpty {
 						VStack(alignment: .leading, spacing: 4) {
-							if !stopReason2.isEmpty { HStack{LabelDataText(label: "Reason", data: stopReason2)} }
-							if !fuelLocation2.isEmpty { HStack{LabelDataText(label: "Location", data: fuelLocation2)} }
-							HStack{LabelDataText(label: "Arrive", data: "\(functions.formatDate_DDMMMyy_HHmm(date: fuelDateTime2))")}
-							if fuelExitTime2 > fuelDateTime2 {
-								HStack{LabelDataText(label: "Depart", data: "\(functions.formatDate_DDMMMyy_HHmm(date: fuelExitTime2))")}
-								HStack{LabelDataText(label: "Stopped Time", data: stoppedTimeText(from: fuelDateTime2, to: fuelExitTime2))}
+							StatsBox(title: stopReason2.isEmpty ? "STOP DETAILS" : "STOP DETAILS - \(stopReason2.uppercased())", color: Color.blue) {
+								if !fuelLocation2.isEmpty { HStack{LabelDataText(label: "Location", data: fuelLocation2)} }
+								HStack{LabelDataText(label: "Arrive", data: "\(functions.formatDate_DDMMMyy_HHmm(date: fuelDateTime2))")}
+								if fuelExitTime2 > fuelDateTime2 {
+									HStack{LabelDataText(label: "Depart", data: "\(functions.formatDate_DDMMMyy_HHmm(date: fuelExitTime2))")}
+									HStack{LabelDataText(label: "Stopped Time", data: stoppedTimeText(from: fuelDateTime2, to: fuelExitTime2))}
+								}
+								if !stopComment2.isEmpty { HStack{LabelDataText(label: "Notes", data: stopComment2)} }
+								if !fuelAdded2Log.isEmpty, Vertical.current.visibleFieldGroups.contains(.odometer), fuelOdometer2 > 0 { HStack{LabelDataText(label: "Odometer", data: "\(Int(fuelOdometer2)) \(unit(UnitIndex.distance))")} }
 							}
-							if !stopComment2.isEmpty { HStack{LabelDataText(label: "Notes", data: stopComment2)} }
-							if !fuelAdded2Log.isEmpty, Vertical.current.visibleFieldGroups.contains(.odometer), fuelOdometer2 > 0 { HStack{LabelDataText(label: "Odometer", data: "\(Int(fuelOdometer2)) \(unit(UnitIndex.distance))")} }
-							if stopReason2 == "Fuel" && dataSet.fuelAdded2 > 0 {
-								HStack{LabelDataNumber(label: "Fuel (\(unit(UnitIndex.fuel)))", data: dataSet.fuelAdded2, fractionalLength: 1)}
-							}
-							if !fuelAdded2Log.isEmpty {
-								if !stopFuelType2.isEmpty { HStack{LabelDataText(label: "  Fuel Type", data: stopFuelType2)} }
-								ForEach(1...stopEngineCount, id: \.self) { engineNumber in let tach = engineNumber <= stopEngineTach2.count ? stopEngineTach2[engineNumber - 1] : 0; if tach > 0 { HStack{LabelDataNumber(label: "  \(stopEngineNameShort(engineNumber)) Tach", data: tach, fractionalLength: 1)} } }
-								let fuelStartText2 = quantityText(stopFuelQtyStart2, unitLabel: unit(UnitIndex.fuel))
-								let fuelEndText2 = quantityText(stopFuelQtyEnd2, unitLabel: unit(UnitIndex.fuel))
-								HStack{LabelDataText(label: "  Fuel Level", data: "\(fuelStartText2) to \(fuelEndText2)")}
-								if vehicleFuelTankCount > 1 {
-									ForEach(1...vehicleFuelTankCount, id: \.self) { tankNumber in
-										let added = tankNumber <= stopTankAdded2.count ? stopTankAdded2[tankNumber - 1] : 0
-										if added > 0 {
-											HStack{LabelDataNumber(label: "  \(fuelTankName(tankNumber)) Added", data: added, fractionalLength: 1)}
+							if (stopReason2 == "Fuel" && dataSet.fuelAdded2 > 0) || !fuelAdded2Log.isEmpty {
+								StatsBox(title: "FUEL", color: Color.orange) {
+								if stopReason2 == "Fuel" && dataSet.fuelAdded2 > 0 {
+									HStack{LabelDataNumber(label: "Fuel (\(unit(UnitIndex.fuel)))", data: dataSet.fuelAdded2, fractionalLength: 1)}
+								}
+								if !fuelAdded2Log.isEmpty {
+									if !stopFuelType2.isEmpty { HStack{LabelDataText(label: "  Fuel Type", data: stopFuelType2)} }
+									ForEach(1...stopEngineCount, id: \.self) { engineNumber in let tach = engineNumber <= stopEngineTach2.count ? stopEngineTach2[engineNumber - 1] : 0; if tach > 0 { HStack{LabelDataNumber(label: "  \(stopEngineNameShort(engineNumber)) Tach", data: tach, fractionalLength: 1)} } }
+									let fuelStartText2 = quantityText(stopFuelQtyStart2, unitLabel: unit(UnitIndex.fuel))
+									let fuelEndText2 = quantityText(stopFuelQtyEnd2, unitLabel: unit(UnitIndex.fuel))
+									HStack{LabelDataText(label: "  Fuel Level", data: "\(fuelStartText2) to \(fuelEndText2)")}
+									StickReadout(depths: stickDepth2, tanks: selectedVehicle?.stickTanks ?? [])
+									if vehicleFuelTankCount > 1 {
+										ForEach(1...vehicleFuelTankCount, id: \.self) { tankNumber in
+											let added = tankNumber <= stopTankAdded2.count ? stopTankAdded2[tankNumber - 1] : 0
+											if added > 0 {
+												HStack{LabelDataNumber(label: "  \(fuelTankName(tankNumber)) Added", data: added, fractionalLength: 1)}
+											}
 										}
 									}
 								}
+								}
+							}
+							if fuelPrice2 > 0 || !(stopFleetCards[2] ?? "").isEmpty {
+								StatsBox(title: "COST", color: Color.green) {
+								if fuelPrice2 > 0 { HStack{LabelDataCurrency(label: "Pump Price", data: fuelPrice2, unit: "/ \(unit(UnitIndex.fuel))")} }
+								stopFleetDetails(2)
+								}
+							}
+							if !fuelAdded2Log.isEmpty && stopHasFluids(2) {
+								StatsBox(title: "FLUIDS", color: Color.gray) {
 								ForEach(1...stopEngineCount, id: \.self) { engineNumber in
 									let amount = engineNumber <= stopEngineOilAdded2.count ? stopEngineOilAdded2[engineNumber - 1] : 0
 									if amount > 0 {
@@ -2020,6 +2277,7 @@ struct EditTripLog: View {
 										HStack{LabelDataText(label: "  DEF Level", data: quantityText(stopDefQty2, unitLabel: unit(UnitIndex.def)))}
 									}
 								}
+														}
 							}
 							if fuelStop2Image1 != nil || fuelStop2Image2 != nil || fuelStop2Image3 != nil {
 								HStack(spacing: 8) {
@@ -2041,32 +2299,47 @@ struct EditTripLog: View {
 						}
 						if dataSet.fuelAdded3 > 0 || !stopReason3.isEmpty {
 						VStack(alignment: .leading, spacing: 4) {
-							if !stopReason3.isEmpty { HStack{LabelDataText(label: "Reason", data: stopReason3)} }
-							if !fuelLocation3.isEmpty { HStack{LabelDataText(label: "Location", data: fuelLocation3)} }
-							HStack{LabelDataText(label: "Arrive", data: "\(functions.formatDate_DDMMMyy_HHmm(date: fuelDateTime3))")}
-							if fuelExitTime3 > fuelDateTime3 {
-								HStack{LabelDataText(label: "Depart", data: "\(functions.formatDate_DDMMMyy_HHmm(date: fuelExitTime3))")}
-								HStack{LabelDataText(label: "Stopped Time", data: stoppedTimeText(from: fuelDateTime3, to: fuelExitTime3))}
+							StatsBox(title: stopReason3.isEmpty ? "STOP DETAILS" : "STOP DETAILS - \(stopReason3.uppercased())", color: Color.blue) {
+								if !fuelLocation3.isEmpty { HStack{LabelDataText(label: "Location", data: fuelLocation3)} }
+								HStack{LabelDataText(label: "Arrive", data: "\(functions.formatDate_DDMMMyy_HHmm(date: fuelDateTime3))")}
+								if fuelExitTime3 > fuelDateTime3 {
+									HStack{LabelDataText(label: "Depart", data: "\(functions.formatDate_DDMMMyy_HHmm(date: fuelExitTime3))")}
+									HStack{LabelDataText(label: "Stopped Time", data: stoppedTimeText(from: fuelDateTime3, to: fuelExitTime3))}
+								}
+								if !stopComment3.isEmpty { HStack{LabelDataText(label: "Notes", data: stopComment3)} }
+								if !fuelAdded3Log.isEmpty, Vertical.current.visibleFieldGroups.contains(.odometer), fuelOdometer3 > 0 { HStack{LabelDataText(label: "Odometer", data: "\(Int(fuelOdometer3)) \(unit(UnitIndex.distance))")} }
 							}
-							if !stopComment3.isEmpty { HStack{LabelDataText(label: "Notes", data: stopComment3)} }
-							if !fuelAdded3Log.isEmpty, Vertical.current.visibleFieldGroups.contains(.odometer), fuelOdometer3 > 0 { HStack{LabelDataText(label: "Odometer", data: "\(Int(fuelOdometer3)) \(unit(UnitIndex.distance))")} }
-							if stopReason3 == "Fuel" && dataSet.fuelAdded3 > 0 {
-								HStack{LabelDataNumber(label: "Fuel (\(unit(UnitIndex.fuel)))", data: dataSet.fuelAdded3, fractionalLength: 1)}
-							}
-							if !fuelAdded3Log.isEmpty {
-								if !stopFuelType3.isEmpty { HStack{LabelDataText(label: "  Fuel Type", data: stopFuelType3)} }
-								ForEach(1...stopEngineCount, id: \.self) { engineNumber in let tach = engineNumber <= stopEngineTach3.count ? stopEngineTach3[engineNumber - 1] : 0; if tach > 0 { HStack{LabelDataNumber(label: "  \(stopEngineNameShort(engineNumber)) Tach", data: tach, fractionalLength: 1)} } }
-								let fuelStartText3 = quantityText(stopFuelQtyStart3, unitLabel: unit(UnitIndex.fuel))
-								let fuelEndText3 = quantityText(stopFuelQtyEnd3, unitLabel: unit(UnitIndex.fuel))
-								HStack{LabelDataText(label: "  Fuel Level", data: "\(fuelStartText3) to \(fuelEndText3)")}
-								if vehicleFuelTankCount > 1 {
-									ForEach(1...vehicleFuelTankCount, id: \.self) { tankNumber in
-										let added = tankNumber <= stopTankAdded3.count ? stopTankAdded3[tankNumber - 1] : 0
-										if added > 0 {
-											HStack{LabelDataNumber(label: "  \(fuelTankName(tankNumber)) Added", data: added, fractionalLength: 1)}
+							if (stopReason3 == "Fuel" && dataSet.fuelAdded3 > 0) || !fuelAdded3Log.isEmpty {
+								StatsBox(title: "FUEL", color: Color.orange) {
+								if stopReason3 == "Fuel" && dataSet.fuelAdded3 > 0 {
+									HStack{LabelDataNumber(label: "Fuel (\(unit(UnitIndex.fuel)))", data: dataSet.fuelAdded3, fractionalLength: 1)}
+								}
+								if !fuelAdded3Log.isEmpty {
+									if !stopFuelType3.isEmpty { HStack{LabelDataText(label: "  Fuel Type", data: stopFuelType3)} }
+									ForEach(1...stopEngineCount, id: \.self) { engineNumber in let tach = engineNumber <= stopEngineTach3.count ? stopEngineTach3[engineNumber - 1] : 0; if tach > 0 { HStack{LabelDataNumber(label: "  \(stopEngineNameShort(engineNumber)) Tach", data: tach, fractionalLength: 1)} } }
+									let fuelStartText3 = quantityText(stopFuelQtyStart3, unitLabel: unit(UnitIndex.fuel))
+									let fuelEndText3 = quantityText(stopFuelQtyEnd3, unitLabel: unit(UnitIndex.fuel))
+									HStack{LabelDataText(label: "  Fuel Level", data: "\(fuelStartText3) to \(fuelEndText3)")}
+									StickReadout(depths: stickDepth3, tanks: selectedVehicle?.stickTanks ?? [])
+									if vehicleFuelTankCount > 1 {
+										ForEach(1...vehicleFuelTankCount, id: \.self) { tankNumber in
+											let added = tankNumber <= stopTankAdded3.count ? stopTankAdded3[tankNumber - 1] : 0
+											if added > 0 {
+												HStack{LabelDataNumber(label: "  \(fuelTankName(tankNumber)) Added", data: added, fractionalLength: 1)}
+											}
 										}
 									}
 								}
+								}
+							}
+							if fuelPrice3 > 0 || !(stopFleetCards[3] ?? "").isEmpty {
+								StatsBox(title: "COST", color: Color.green) {
+								if fuelPrice3 > 0 { HStack{LabelDataCurrency(label: "Pump Price", data: fuelPrice3, unit: "/ \(unit(UnitIndex.fuel))")} }
+								stopFleetDetails(3)
+								}
+							}
+							if !fuelAdded3Log.isEmpty && stopHasFluids(3) {
+								StatsBox(title: "FLUIDS", color: Color.gray) {
 								ForEach(1...stopEngineCount, id: \.self) { engineNumber in
 									let amount = engineNumber <= stopEngineOilAdded3.count ? stopEngineOilAdded3[engineNumber - 1] : 0
 									if amount > 0 {
@@ -2098,6 +2371,7 @@ struct EditTripLog: View {
 										HStack{LabelDataText(label: "  DEF Level", data: quantityText(stopDefQty3, unitLabel: unit(UnitIndex.def)))}
 									}
 								}
+														}
 							}
 							if fuelStop3Image1 != nil || fuelStop3Image2 != nil || fuelStop3Image3 != nil {
 								HStack(spacing: 8) {
@@ -2119,32 +2393,47 @@ struct EditTripLog: View {
 						}
 						if dataSet.fuelAdded4 > 0 || !stopReason4.isEmpty {
 						VStack(alignment: .leading, spacing: 4) {
-							if !stopReason4.isEmpty { HStack{LabelDataText(label: "Reason", data: stopReason4)} }
-							if !fuelLocation4.isEmpty { HStack{LabelDataText(label: "Location", data: fuelLocation4)} }
-							HStack{LabelDataText(label: "Arrive", data: "\(functions.formatDate_DDMMMyy_HHmm(date: fuelDateTime4))")}
-							if fuelExitTime4 > fuelDateTime4 {
-								HStack{LabelDataText(label: "Depart", data: "\(functions.formatDate_DDMMMyy_HHmm(date: fuelExitTime4))")}
-								HStack{LabelDataText(label: "Stopped Time", data: stoppedTimeText(from: fuelDateTime4, to: fuelExitTime4))}
+							StatsBox(title: stopReason4.isEmpty ? "STOP DETAILS" : "STOP DETAILS - \(stopReason4.uppercased())", color: Color.blue) {
+								if !fuelLocation4.isEmpty { HStack{LabelDataText(label: "Location", data: fuelLocation4)} }
+								HStack{LabelDataText(label: "Arrive", data: "\(functions.formatDate_DDMMMyy_HHmm(date: fuelDateTime4))")}
+								if fuelExitTime4 > fuelDateTime4 {
+									HStack{LabelDataText(label: "Depart", data: "\(functions.formatDate_DDMMMyy_HHmm(date: fuelExitTime4))")}
+									HStack{LabelDataText(label: "Stopped Time", data: stoppedTimeText(from: fuelDateTime4, to: fuelExitTime4))}
+								}
+								if !stopComment4.isEmpty { HStack{LabelDataText(label: "Notes", data: stopComment4)} }
+								if !fuelAdded4Log.isEmpty, Vertical.current.visibleFieldGroups.contains(.odometer), fuelOdometer4 > 0 { HStack{LabelDataText(label: "Odometer", data: "\(Int(fuelOdometer4)) \(unit(UnitIndex.distance))")} }
 							}
-							if !stopComment4.isEmpty { HStack{LabelDataText(label: "Notes", data: stopComment4)} }
-							if !fuelAdded4Log.isEmpty, Vertical.current.visibleFieldGroups.contains(.odometer), fuelOdometer4 > 0 { HStack{LabelDataText(label: "Odometer", data: "\(Int(fuelOdometer4)) \(unit(UnitIndex.distance))")} }
-							if stopReason4 == "Fuel" && dataSet.fuelAdded4 > 0 {
-								HStack{LabelDataNumber(label: "Fuel (\(unit(UnitIndex.fuel)))", data: dataSet.fuelAdded4, fractionalLength: 1)}
-							}
-							if !fuelAdded4Log.isEmpty {
-								if !stopFuelType4.isEmpty { HStack{LabelDataText(label: "  Fuel Type", data: stopFuelType4)} }
-								ForEach(1...stopEngineCount, id: \.self) { engineNumber in let tach = engineNumber <= stopEngineTach4.count ? stopEngineTach4[engineNumber - 1] : 0; if tach > 0 { HStack{LabelDataNumber(label: "  \(stopEngineNameShort(engineNumber)) Tach", data: tach, fractionalLength: 1)} } }
-								let fuelStartText4 = quantityText(stopFuelQtyStart4, unitLabel: unit(UnitIndex.fuel))
-								let fuelEndText4 = quantityText(stopFuelQtyEnd4, unitLabel: unit(UnitIndex.fuel))
-								HStack{LabelDataText(label: "  Fuel Level", data: "\(fuelStartText4) to \(fuelEndText4)")}
-								if vehicleFuelTankCount > 1 {
-									ForEach(1...vehicleFuelTankCount, id: \.self) { tankNumber in
-										let added = tankNumber <= stopTankAdded4.count ? stopTankAdded4[tankNumber - 1] : 0
-										if added > 0 {
-											HStack{LabelDataNumber(label: "  \(fuelTankName(tankNumber)) Added", data: added, fractionalLength: 1)}
+							if (stopReason4 == "Fuel" && dataSet.fuelAdded4 > 0) || !fuelAdded4Log.isEmpty {
+								StatsBox(title: "FUEL", color: Color.orange) {
+								if stopReason4 == "Fuel" && dataSet.fuelAdded4 > 0 {
+									HStack{LabelDataNumber(label: "Fuel (\(unit(UnitIndex.fuel)))", data: dataSet.fuelAdded4, fractionalLength: 1)}
+								}
+								if !fuelAdded4Log.isEmpty {
+									if !stopFuelType4.isEmpty { HStack{LabelDataText(label: "  Fuel Type", data: stopFuelType4)} }
+									ForEach(1...stopEngineCount, id: \.self) { engineNumber in let tach = engineNumber <= stopEngineTach4.count ? stopEngineTach4[engineNumber - 1] : 0; if tach > 0 { HStack{LabelDataNumber(label: "  \(stopEngineNameShort(engineNumber)) Tach", data: tach, fractionalLength: 1)} } }
+									let fuelStartText4 = quantityText(stopFuelQtyStart4, unitLabel: unit(UnitIndex.fuel))
+									let fuelEndText4 = quantityText(stopFuelQtyEnd4, unitLabel: unit(UnitIndex.fuel))
+									HStack{LabelDataText(label: "  Fuel Level", data: "\(fuelStartText4) to \(fuelEndText4)")}
+									StickReadout(depths: stickDepth4, tanks: selectedVehicle?.stickTanks ?? [])
+									if vehicleFuelTankCount > 1 {
+										ForEach(1...vehicleFuelTankCount, id: \.self) { tankNumber in
+											let added = tankNumber <= stopTankAdded4.count ? stopTankAdded4[tankNumber - 1] : 0
+											if added > 0 {
+												HStack{LabelDataNumber(label: "  \(fuelTankName(tankNumber)) Added", data: added, fractionalLength: 1)}
+											}
 										}
 									}
 								}
+								}
+							}
+							if fuelPrice4 > 0 || !(stopFleetCards[4] ?? "").isEmpty {
+								StatsBox(title: "COST", color: Color.green) {
+								if fuelPrice4 > 0 { HStack{LabelDataCurrency(label: "Pump Price", data: fuelPrice4, unit: "/ \(unit(UnitIndex.fuel))")} }
+								stopFleetDetails(4)
+								}
+							}
+							if !fuelAdded4Log.isEmpty && stopHasFluids(4) {
+								StatsBox(title: "FLUIDS", color: Color.gray) {
 								ForEach(1...stopEngineCount, id: \.self) { engineNumber in
 									let amount = engineNumber <= stopEngineOilAdded4.count ? stopEngineOilAdded4[engineNumber - 1] : 0
 									if amount > 0 {
@@ -2176,6 +2465,7 @@ struct EditTripLog: View {
 										HStack{LabelDataText(label: "  DEF Level", data: quantityText(stopDefQty4, unitLabel: unit(UnitIndex.def)))}
 									}
 								}
+														}
 							}
 							if fuelStop4Image1 != nil || fuelStop4Image2 != nil || fuelStop4Image3 != nil {
 								HStack(spacing: 8) {
@@ -2197,32 +2487,47 @@ struct EditTripLog: View {
 						}
 						if dataSet.fuelAdded5 > 0 || !stopReason5.isEmpty {
 						VStack(alignment: .leading, spacing: 4) {
-							if !stopReason5.isEmpty { HStack{LabelDataText(label: "Reason", data: stopReason5)} }
-							if !fuelLocation5.isEmpty { HStack{LabelDataText(label: "Location", data: fuelLocation5)} }
-							HStack{LabelDataText(label: "Arrive", data: "\(functions.formatDate_DDMMMyy_HHmm(date: fuelDateTime5))")}
-							if fuelExitTime5 > fuelDateTime5 {
-								HStack{LabelDataText(label: "Depart", data: "\(functions.formatDate_DDMMMyy_HHmm(date: fuelExitTime5))")}
-								HStack{LabelDataText(label: "Stopped Time", data: stoppedTimeText(from: fuelDateTime5, to: fuelExitTime5))}
+							StatsBox(title: stopReason5.isEmpty ? "STOP DETAILS" : "STOP DETAILS - \(stopReason5.uppercased())", color: Color.blue) {
+								if !fuelLocation5.isEmpty { HStack{LabelDataText(label: "Location", data: fuelLocation5)} }
+								HStack{LabelDataText(label: "Arrive", data: "\(functions.formatDate_DDMMMyy_HHmm(date: fuelDateTime5))")}
+								if fuelExitTime5 > fuelDateTime5 {
+									HStack{LabelDataText(label: "Depart", data: "\(functions.formatDate_DDMMMyy_HHmm(date: fuelExitTime5))")}
+									HStack{LabelDataText(label: "Stopped Time", data: stoppedTimeText(from: fuelDateTime5, to: fuelExitTime5))}
+								}
+								if !stopComment5.isEmpty { HStack{LabelDataText(label: "Notes", data: stopComment5)} }
+								if !fuelAdded5Log.isEmpty, Vertical.current.visibleFieldGroups.contains(.odometer), fuelOdometer5 > 0 { HStack{LabelDataText(label: "Odometer", data: "\(Int(fuelOdometer5)) \(unit(UnitIndex.distance))")} }
 							}
-							if !stopComment5.isEmpty { HStack{LabelDataText(label: "Notes", data: stopComment5)} }
-							if !fuelAdded5Log.isEmpty, Vertical.current.visibleFieldGroups.contains(.odometer), fuelOdometer5 > 0 { HStack{LabelDataText(label: "Odometer", data: "\(Int(fuelOdometer5)) \(unit(UnitIndex.distance))")} }
-							if stopReason5 == "Fuel" && dataSet.fuelAdded5 > 0 {
-								HStack{LabelDataNumber(label: "Fuel (\(unit(UnitIndex.fuel)))", data: dataSet.fuelAdded5, fractionalLength: 1)}
-							}
-							if !fuelAdded5Log.isEmpty {
-								if !stopFuelType5.isEmpty { HStack{LabelDataText(label: "  Fuel Type", data: stopFuelType5)} }
-								ForEach(1...stopEngineCount, id: \.self) { engineNumber in let tach = engineNumber <= stopEngineTach5.count ? stopEngineTach5[engineNumber - 1] : 0; if tach > 0 { HStack{LabelDataNumber(label: "  \(stopEngineNameShort(engineNumber)) Tach", data: tach, fractionalLength: 1)} } }
-								let fuelStartText5 = quantityText(stopFuelQtyStart5, unitLabel: unit(UnitIndex.fuel))
-								let fuelEndText5 = quantityText(stopFuelQtyEnd5, unitLabel: unit(UnitIndex.fuel))
-								HStack{LabelDataText(label: "  Fuel Level", data: "\(fuelStartText5) to \(fuelEndText5)")}
-								if vehicleFuelTankCount > 1 {
-									ForEach(1...vehicleFuelTankCount, id: \.self) { tankNumber in
-										let added = tankNumber <= stopTankAdded5.count ? stopTankAdded5[tankNumber - 1] : 0
-										if added > 0 {
-											HStack{LabelDataNumber(label: "  \(fuelTankName(tankNumber)) Added", data: added, fractionalLength: 1)}
+							if (stopReason5 == "Fuel" && dataSet.fuelAdded5 > 0) || !fuelAdded5Log.isEmpty {
+								StatsBox(title: "FUEL", color: Color.orange) {
+								if stopReason5 == "Fuel" && dataSet.fuelAdded5 > 0 {
+									HStack{LabelDataNumber(label: "Fuel (\(unit(UnitIndex.fuel)))", data: dataSet.fuelAdded5, fractionalLength: 1)}
+								}
+								if !fuelAdded5Log.isEmpty {
+									if !stopFuelType5.isEmpty { HStack{LabelDataText(label: "  Fuel Type", data: stopFuelType5)} }
+									ForEach(1...stopEngineCount, id: \.self) { engineNumber in let tach = engineNumber <= stopEngineTach5.count ? stopEngineTach5[engineNumber - 1] : 0; if tach > 0 { HStack{LabelDataNumber(label: "  \(stopEngineNameShort(engineNumber)) Tach", data: tach, fractionalLength: 1)} } }
+									let fuelStartText5 = quantityText(stopFuelQtyStart5, unitLabel: unit(UnitIndex.fuel))
+									let fuelEndText5 = quantityText(stopFuelQtyEnd5, unitLabel: unit(UnitIndex.fuel))
+									HStack{LabelDataText(label: "  Fuel Level", data: "\(fuelStartText5) to \(fuelEndText5)")}
+									StickReadout(depths: stickDepth5, tanks: selectedVehicle?.stickTanks ?? [])
+									if vehicleFuelTankCount > 1 {
+										ForEach(1...vehicleFuelTankCount, id: \.self) { tankNumber in
+											let added = tankNumber <= stopTankAdded5.count ? stopTankAdded5[tankNumber - 1] : 0
+											if added > 0 {
+												HStack{LabelDataNumber(label: "  \(fuelTankName(tankNumber)) Added", data: added, fractionalLength: 1)}
+											}
 										}
 									}
 								}
+								}
+							}
+							if fuelPrice5 > 0 || !(stopFleetCards[5] ?? "").isEmpty {
+								StatsBox(title: "COST", color: Color.green) {
+								if fuelPrice5 > 0 { HStack{LabelDataCurrency(label: "Pump Price", data: fuelPrice5, unit: "/ \(unit(UnitIndex.fuel))")} }
+								stopFleetDetails(5)
+								}
+							}
+							if !fuelAdded5Log.isEmpty && stopHasFluids(5) {
+								StatsBox(title: "FLUIDS", color: Color.gray) {
 								ForEach(1...stopEngineCount, id: \.self) { engineNumber in
 									let amount = engineNumber <= stopEngineOilAdded5.count ? stopEngineOilAdded5[engineNumber - 1] : 0
 									if amount > 0 {
@@ -2254,6 +2559,7 @@ struct EditTripLog: View {
 										HStack{LabelDataText(label: "  DEF Level", data: quantityText(stopDefQty5, unitLabel: unit(UnitIndex.def)))}
 									}
 								}
+														}
 							}
 							if fuelStop5Image1 != nil || fuelStop5Image2 != nil || fuelStop5Image3 != nil {
 								HStack(spacing: 8) {
@@ -2275,32 +2581,47 @@ struct EditTripLog: View {
 						}
 						if dataSet.fuelAdded6 > 0 || !stopReason6.isEmpty {
 						VStack(alignment: .leading, spacing: 4) {
-							if !stopReason6.isEmpty { HStack{LabelDataText(label: "Reason", data: stopReason6)} }
-							if !fuelLocation6.isEmpty { HStack{LabelDataText(label: "Location", data: fuelLocation6)} }
-							HStack{LabelDataText(label: "Arrive", data: "\(functions.formatDate_DDMMMyy_HHmm(date: fuelDateTime6))")}
-							if fuelExitTime6 > fuelDateTime6 {
-								HStack{LabelDataText(label: "Depart", data: "\(functions.formatDate_DDMMMyy_HHmm(date: fuelExitTime6))")}
-								HStack{LabelDataText(label: "Stopped Time", data: stoppedTimeText(from: fuelDateTime6, to: fuelExitTime6))}
+							StatsBox(title: stopReason6.isEmpty ? "STOP DETAILS" : "STOP DETAILS - \(stopReason6.uppercased())", color: Color.blue) {
+								if !fuelLocation6.isEmpty { HStack{LabelDataText(label: "Location", data: fuelLocation6)} }
+								HStack{LabelDataText(label: "Arrive", data: "\(functions.formatDate_DDMMMyy_HHmm(date: fuelDateTime6))")}
+								if fuelExitTime6 > fuelDateTime6 {
+									HStack{LabelDataText(label: "Depart", data: "\(functions.formatDate_DDMMMyy_HHmm(date: fuelExitTime6))")}
+									HStack{LabelDataText(label: "Stopped Time", data: stoppedTimeText(from: fuelDateTime6, to: fuelExitTime6))}
+								}
+								if !stopComment6.isEmpty { HStack{LabelDataText(label: "Notes", data: stopComment6)} }
+								if !fuelAdded6Log.isEmpty, Vertical.current.visibleFieldGroups.contains(.odometer), fuelOdometer6 > 0 { HStack{LabelDataText(label: "Odometer", data: "\(Int(fuelOdometer6)) \(unit(UnitIndex.distance))")} }
 							}
-							if !stopComment6.isEmpty { HStack{LabelDataText(label: "Notes", data: stopComment6)} }
-							if !fuelAdded6Log.isEmpty, Vertical.current.visibleFieldGroups.contains(.odometer), fuelOdometer6 > 0 { HStack{LabelDataText(label: "Odometer", data: "\(Int(fuelOdometer6)) \(unit(UnitIndex.distance))")} }
-							if stopReason6 == "Fuel" && dataSet.fuelAdded6 > 0 {
-								HStack{LabelDataNumber(label: "Fuel (\(unit(UnitIndex.fuel)))", data: dataSet.fuelAdded6, fractionalLength: 1)}
-							}
-							if !fuelAdded6Log.isEmpty {
-								if !stopFuelType6.isEmpty { HStack{LabelDataText(label: "  Fuel Type", data: stopFuelType6)} }
-								ForEach(1...stopEngineCount, id: \.self) { engineNumber in let tach = engineNumber <= stopEngineTach6.count ? stopEngineTach6[engineNumber - 1] : 0; if tach > 0 { HStack{LabelDataNumber(label: "  \(stopEngineNameShort(engineNumber)) Tach", data: tach, fractionalLength: 1)} } }
-								let fuelStartText6 = quantityText(stopFuelQtyStart6, unitLabel: unit(UnitIndex.fuel))
-								let fuelEndText6 = quantityText(stopFuelQtyEnd6, unitLabel: unit(UnitIndex.fuel))
-								HStack{LabelDataText(label: "  Fuel Level", data: "\(fuelStartText6) to \(fuelEndText6)")}
-								if vehicleFuelTankCount > 1 {
-									ForEach(1...vehicleFuelTankCount, id: \.self) { tankNumber in
-										let added = tankNumber <= stopTankAdded6.count ? stopTankAdded6[tankNumber - 1] : 0
-										if added > 0 {
-											HStack{LabelDataNumber(label: "  \(fuelTankName(tankNumber)) Added", data: added, fractionalLength: 1)}
+							if (stopReason6 == "Fuel" && dataSet.fuelAdded6 > 0) || !fuelAdded6Log.isEmpty {
+								StatsBox(title: "FUEL", color: Color.orange) {
+								if stopReason6 == "Fuel" && dataSet.fuelAdded6 > 0 {
+									HStack{LabelDataNumber(label: "Fuel (\(unit(UnitIndex.fuel)))", data: dataSet.fuelAdded6, fractionalLength: 1)}
+								}
+								if !fuelAdded6Log.isEmpty {
+									if !stopFuelType6.isEmpty { HStack{LabelDataText(label: "  Fuel Type", data: stopFuelType6)} }
+									ForEach(1...stopEngineCount, id: \.self) { engineNumber in let tach = engineNumber <= stopEngineTach6.count ? stopEngineTach6[engineNumber - 1] : 0; if tach > 0 { HStack{LabelDataNumber(label: "  \(stopEngineNameShort(engineNumber)) Tach", data: tach, fractionalLength: 1)} } }
+									let fuelStartText6 = quantityText(stopFuelQtyStart6, unitLabel: unit(UnitIndex.fuel))
+									let fuelEndText6 = quantityText(stopFuelQtyEnd6, unitLabel: unit(UnitIndex.fuel))
+									HStack{LabelDataText(label: "  Fuel Level", data: "\(fuelStartText6) to \(fuelEndText6)")}
+									StickReadout(depths: stickDepth6, tanks: selectedVehicle?.stickTanks ?? [])
+									if vehicleFuelTankCount > 1 {
+										ForEach(1...vehicleFuelTankCount, id: \.self) { tankNumber in
+											let added = tankNumber <= stopTankAdded6.count ? stopTankAdded6[tankNumber - 1] : 0
+											if added > 0 {
+												HStack{LabelDataNumber(label: "  \(fuelTankName(tankNumber)) Added", data: added, fractionalLength: 1)}
+											}
 										}
 									}
 								}
+								}
+							}
+							if fuelPrice6 > 0 || !(stopFleetCards[6] ?? "").isEmpty {
+								StatsBox(title: "COST", color: Color.green) {
+								if fuelPrice6 > 0 { HStack{LabelDataCurrency(label: "Pump Price", data: fuelPrice6, unit: "/ \(unit(UnitIndex.fuel))")} }
+								stopFleetDetails(6)
+								}
+							}
+							if !fuelAdded6Log.isEmpty && stopHasFluids(6) {
+								StatsBox(title: "FLUIDS", color: Color.gray) {
 								ForEach(1...stopEngineCount, id: \.self) { engineNumber in
 									let amount = engineNumber <= stopEngineOilAdded6.count ? stopEngineOilAdded6[engineNumber - 1] : 0
 									if amount > 0 {
@@ -2332,6 +2653,7 @@ struct EditTripLog: View {
 										HStack{LabelDataText(label: "  DEF Level", data: quantityText(stopDefQty6, unitLabel: unit(UnitIndex.def)))}
 									}
 								}
+														}
 							}
 							if fuelStop6Image1 != nil || fuelStop6Image2 != nil || fuelStop6Image3 != nil {
 								HStack(spacing: 8) {
@@ -2374,14 +2696,14 @@ struct EditTripLog: View {
 							Divider()
 							ForEach(tripLegs) { leg in
 								if let distanceNM = leg.distanceNM {
-									Text("\(leg.fromLabel) \u{2192} \(leg.toLabel): \(String(format: "%.1f nm", distanceNM))\(leg.speedKts.map { String(format: ", %.1f kts", $0) } ?? "")")
+									Text("\(leg.fromLabel) \u{2192} \(leg.toLabel): \("\(localizedDecimal(distanceNM, 1)) nm")\(leg.speedKts.map { ", \(localizedDecimal($0, 1)) kts" } ?? "")")
 										.font(.caption2)
 										.foregroundStyle(.secondary)
 										.frame(maxWidth: .infinity, alignment: .trailing)
 								}
 							}
 							if let totalNM = totalLegDistanceNM {
-								Text("Total Departure to Destination: \(String(format: "%.1f nm", totalNM))")
+								Text("Total Departure to Destination: \("\(localizedDecimal(totalNM, 1)) nm")")
 									.font(.caption2)
 									.foregroundStyle(.secondary)
 									.frame(maxWidth: .infinity, alignment: .trailing)
@@ -2399,18 +2721,33 @@ struct EditTripLog: View {
 							HStack{LabelDataText(label: "Location", data: "\(dataSet.locationEnd)")}
 						}
 						if Vertical.current.visibleFieldGroups.contains(.odometer) {
-							HStack{LabelDataText(label: Vertical.current.distanceMeterLabel, data: "\(dataSet.odometerEnd) \(unit(UnitIndex.distance))")}
+							HStack{LabelDataText(label: Vertical.current.distanceMeterLabel, data: "\(localizedDecimal(dataSet.odometerEndValue, 1)) \(unit(UnitIndex.distance))")}
 						}
 						if dataSet.engHoursEnd > 0 {
 							HStack{LabelDataNumber(label: "\(Vertical.current.hoursMeterLabel):", data: dataSet.engHoursEnd, fractionalLength: 1)}
 						}
+						if !dataSet.overnightStayType.isEmpty {
+							HStack{LabelDataText(label: "Overnight Stay", data: dataSet.overnightStayType)}
+							if !dataSet.overnightStayName.isEmpty {
+								HStack{LabelDataText(label: "Name", data: dataSet.overnightStayName)}
+							}
+							if !dataSet.overnightStayNotes.isEmpty {
+								HStack{LabelDataText(label: "Stay Notes", data: dataSet.overnightStayNotes)}
+							}
+							if dataSet.overnightNights > 0 {
+								HStack{LabelDataText(label: "Nights", data: "\(dataSet.overnightNights)")}
+							}
+							if dataSet.overnightCostPerNight > 0 {
+								HStack{LabelDataCurrency(label: "Cost per Night", data: dataSet.overnightCostPerNight, unit: "")}
+							}
+						}
 						if let distanceNM = departureArrivalDistanceNM {
-							Text("Direct Distance: \(String(format: "%.1f nm", distanceNM))")
+							Text("Direct Distance: \("\(localizedDecimal(distanceNM, 1)) nm")")
 								.font(.caption2)
 								.foregroundStyle(.secondary)
 								.frame(maxWidth: .infinity, alignment: .trailing)
 							if let avgSpeedKts = departureArrivalAvgSpeedKts {
-								Text("Avg Speed: \(String(format: "%.1f kts", avgSpeedKts))")
+								Text("Avg Speed: \("\(localizedDecimal(avgSpeedKts, 1)) kts")")
 									.font(.caption2)
 									.foregroundStyle(.secondary)
 									.frame(maxWidth: .infinity, alignment: .trailing)
@@ -2430,6 +2767,7 @@ struct EditTripLog: View {
 							}
 						} else if dataSet.fuelLevelEnd != "" {
 							HStack{LabelDataText(label: "Fuel Level", data: quantityText(dataSet.fuelQuantityEnd, unitLabel: unit(UnitIndex.fuel)))}
+							StickReadout(depths: StickDepths.unpack(dataSet.endStickDepthsPacked), tanks: selectedVehicle?.stickTanks ?? [])
 						}
 						if Vertical.current.id != .aviation {
 							let defQtyEnd = dataSet.defQuantityEnd > 0
@@ -2456,6 +2794,9 @@ struct EditTripLog: View {
 						if !endChecks.isEmpty {
 							HStack{LabelDataText(label: "Fluids Checked", data: endChecks)}
 						}
+						if Vertical.current.id == .land, let stick = stickText(packed: dataSet.endCheckedFluidItemsPacked, depths: StickDepths.unpack(dataSet.endStickDepthsPacked)) {
+							HStack{LabelDataText(label: "Fuel Tank Stick", data: stick)}
+						}
 					}
 				}
 
@@ -2467,52 +2808,80 @@ struct EditTripLog: View {
 					VStack {
 						SectionText(label: "TRAVEL STATISTICS")
 						let stats = computeTripStats()
-						// Duration
-						HStack{ LabelDataText(label: "Total Elapsed", data: stats.totalElapsedString) }
-						HStack{ LabelDataText(label: "Time Underway", data: stats.durationString) }
-						HStack{ LabelDataNumber(label: "Underway (hrs)", data: Float(stats.durationHours), fractionalLength: 2) }
-						if stats.engineTime > 0 {
-							HStack{ LabelDataNumber(label: "Engine Time (hrs)", data: stats.engineTime, fractionalLength: 2) }
-						}
-						// Distance
-						HStack{ LabelDataText(label: "Distance (\(unit(UnitIndex.distance)))", data: "\(stats.distance)") }
-						// Average speed
-						if stats.avgSpeed > 0 {
-							HStack{ LabelDataNumber(label: "Average Speed (\(unit(UnitIndex.distance))/Hr)", data: Float(stats.avgSpeed), fractionalLength: 1) }
-						}
-						
-						// Fuel added (new)
-						if stats.totalFuelAdded > 0 {
-							HStack{ LabelDataNumber(label: "Added Enroute (\(unit(UnitIndex.fuel)))", data: stats.totalFuelAdded, fractionalLength: 1) }
-						}
-						// Fuel burned and economy
-						HStack{ LabelDataNumber(label: "Fuel Used (\(unit(UnitIndex.fuel)))", data: stats.fuelBurned, fractionalLength: 1) }
-						if stats.fuelEconomy > 0 {
-							HStack{
-								LabelDataText(label: "Fuel Economy (\(unit(UnitIndex.distance))/\(unit(UnitIndex.fuel)))", data: "\(stats.fuelEconomy.formatted(.number.precision(.fractionLength(1))))")
+						StatsBox(title: "TIME & DISTANCE", color: Color.blue) {
+							HStack{ LabelDataText(label: "Total Elapsed", data: stats.totalElapsedString) }
+							HStack{ LabelDataText(label: "Time Underway", data: stats.durationString) }
+							HStack{ LabelDataNumber(label: "Underway (hrs)", data: Float(stats.durationHours), fractionalLength: 2) }
+							if stats.engineTime > 0 {
+								HStack{ LabelDataNumber(label: "Engine Time (hrs)", data: stats.engineTime, fractionalLength: 2) }
+							}
+							// Distance
+							HStack{ LabelDataText(label: "Distance (\(unit(UnitIndex.distance)))", data: "\(stats.distance)") }
+							// Average speed
+							if stats.avgSpeed > 0 {
+								HStack{ LabelDataNumber(label: "Average Speed (\(unit(UnitIndex.distance))/Hr)", data: Float(stats.avgSpeed), fractionalLength: 1) }
 							}
 						}
-						// Fuel cost and price
-						if stats.totalFuelCost > 0 {
-							HStack{ LabelDataCurrency(label: "Fuel Cost", data: stats.totalFuelCost, unit: "") }
+						StatsBox(title: "FUEL", color: Color.orange) {
+							// Fuel added (new)
+							// Start + added - end = used, shown so the math can be checked.
+							HStack{ LabelDataNumber(label: "Fuel at Start (\(unit(UnitIndex.fuel)))", data: dataSet.fuelQuantityStart, fractionalLength: 1) }
+							HStack{ LabelDataNumber(label: "Added Enroute (\(unit(UnitIndex.fuel)))", data: stats.totalFuelAdded, fractionalLength: 1) }
+							HStack{ LabelDataNumber(label: "Fuel at End (\(unit(UnitIndex.fuel)))", data: dataSet.fuelQuantityEnd, fractionalLength: 1) }
+							// Fuel burned and economy
+							HStack{ LabelDataNumber(label: "Fuel Used (\(unit(UnitIndex.fuel)))", data: stats.fuelBurned, fractionalLength: 1) }
+							if stats.fuelEconomy > 0 {
+								HStack{
+									LabelDataText(label: "Fuel Economy (\(unit(UnitIndex.distance))/\(unit(UnitIndex.fuel)))", data: "\(stats.fuelEconomy.formatted(.number.precision(.fractionLength(1))))")
+								}
+							}
 						}
-						if stats.weightedAvgFuelPrice > 0 {
-							HStack{ LabelDataCurrency(label: "Avg Fuel Price/\(unit(UnitIndex.fuel))", data: stats.weightedAvgFuelPrice, unit: "") }
+						if isDieselFamilyFuelType(vehicleDetails?.fuelType ?? "") || stats.defStart > 0 || stats.defAddedDuringTrip > 0 || stats.defEnd > 0 {
+							StatsBox(title: "DEF", color: Color.cyan) {
+								HStack{ LabelDataNumber(label: "DEF at Start (\(unit(UnitIndex.def)))", data: stats.defStart, fractionalLength: 1) }
+								HStack{ LabelDataNumber(label: "DEF Added (\(unit(UnitIndex.def)))", data: stats.defAddedDuringTrip, fractionalLength: 1) }
+								HStack{ LabelDataNumber(label: "DEF at End (\(unit(UnitIndex.def)))", data: stats.defEnd, fractionalLength: 1) }
+								HStack{ LabelDataNumber(label: "DEF Used (\(unit(UnitIndex.def)))", data: stats.defStart + stats.defAddedDuringTrip - stats.defEnd, fractionalLength: 1) }
+								HStack{ LabelDataText(label: "DEF per Fuel (\(unit(UnitIndex.fuel)))", data: defRateText(defUsed: stats.defStart + stats.defAddedDuringTrip - stats.defEnd, fuelUsed: stats.fuelBurned)) }
+								HStack{ LabelDataText(label: "\(distanceUnitName) per DEF (\(unit(UnitIndex.def)))", data: distancePerDefText(distance: stats.distance, defUsed: stats.defStart + stats.defAddedDuringTrip - stats.defEnd)) }
+							}
 						}
-						// Fluids
-						if stats.oilAdded > 0 {
-							HStack{ LabelDataNumber(label: "Oil Added (\(unit(UnitIndex.oil)))", data: stats.oilAdded, fractionalLength: 1) }
+						if stats.totalFuelCost > 0 || stats.totalFleetSavings > 0 || dataSet.overnightNights > 0 || stats.weightedAvgFuelPrice > 0 {
+							StatsBox(title: "COST & STAY", color: Color.green) {
+								// Fuel cost and price
+								if stats.totalFuelCost > 0 {
+									HStack{ LabelDataCurrency(label: "Pump Price Fuel Cost", data: stats.totalFuelCost, unit: "") }
+								}
+								if stats.totalFleetSavings > 0 {
+									HStack{ LabelDataCurrency(label: "Discount Fuel Cost", data: stats.totalFuelCost - stats.totalFleetSavings, unit: "") }
+									HStack{ LabelDataCurrency(label: "Fleet Card Savings", data: stats.totalFleetSavings, unit: "") }
+								}
+								if dataSet.overnightNights > 0 {
+									HStack{ LabelDataText(label: "Overnight Nights", data: "\(dataSet.overnightNights)") }
+									if dataSet.overnightCostPerNight > 0 {
+										HStack{ LabelDataCurrency(label: "Overnight Cost", data: Float(dataSet.overnightNights) * dataSet.overnightCostPerNight, unit: "") }
+									}
+								}
+								if stats.weightedAvgFuelPrice > 0 {
+									HStack{ LabelDataCurrency(label: "Avg Fuel Price/\(unit(UnitIndex.fuel))", data: stats.weightedAvgFuelPrice, unit: "") }
+								}
+							}
 						}
-						if stats.defAdded > 0 {
-							HStack{ LabelDataNumber(label: "DEF Added (\(unit(UnitIndex.def)))", data: stats.defAdded, fractionalLength: 1) }
-						}
-						// Images
-						if stats.imagesCount > 0 {
-							HStack{ LabelDataText(label: "Images Attached", data: "\(stats.imagesCount)") }
-						}
-						// Towed distance
-						if dataSet.vehicleTowed, stats.distance > 0, Vertical.current.id != .aviation {
-							HStack{ LabelDataText(label: "Towed Distance Credited (\(unit(UnitIndex.distance)))", data: "\(stats.distance)") }
+						if stats.oilAdded > 0 || stats.imagesCount > 0 || (dataSet.vehicleTowed && stats.distance > 0 && Vertical.current.id != .aviation) {
+							StatsBox(title: "FLUIDS & OTHER", color: Color.gray) {
+								// Fluids
+								if stats.oilAdded > 0 {
+									HStack{ LabelDataNumber(label: "Oil Added (\(unit(UnitIndex.oil)))", data: stats.oilAdded, fractionalLength: 1) }
+								}
+								// Images
+								if stats.imagesCount > 0 {
+									HStack{ LabelDataText(label: "Images Attached", data: "\(stats.imagesCount)") }
+								}
+								// Towed distance
+								if dataSet.vehicleTowed, stats.distance > 0, Vertical.current.id != .aviation {
+									HStack{ LabelDataText(label: "Towed Distance Credited (\(unit(UnitIndex.distance)))", data: "\(stats.distance)") }
+								}
+							}
 						}
 					}
 				}
@@ -2525,25 +2894,60 @@ struct EditTripLog: View {
 							.foregroundStyle(.secondary)
 							.frame(maxWidth: .infinity, alignment: .center)
 						let totals = computeVehicleTotals()
-						HStack{ LabelDataText(label: "Trips Counted", data: "\(totals.tripCount)") }
-						HStack{ LabelDataText(label: "Distance (\(unit(UnitIndex.distance)))", data: "\(totals.totalDistance)") }
-						HStack{ LabelDataNumber(label: "Total Elapsed (hrs)", data: Float(totals.totalElapsedHours), fractionalLength: 1) }
-						HStack{ LabelDataNumber(label: "Underway (hours)", data: Float(totals.totalHours), fractionalLength: 1) }
-						if totals.totalEngineTime > 0 {
-							HStack{ LabelDataNumber(label: "Engine Time (hrs)", data: totals.totalEngineTime, fractionalLength: 1) }
+						StatsBox(title: "TIME & DISTANCE", color: Color.blue) {
+							HStack{ LabelDataText(label: "Trips Counted", data: "\(totals.tripCount)") }
+							HStack{ LabelDataText(label: "Distance (\(unit(UnitIndex.distance)))", data: "\(totals.totalDistance)") }
+							HStack{ LabelDataNumber(label: "Total Elapsed (hrs)", data: Float(totals.totalElapsedHours), fractionalLength: 1) }
+							HStack{ LabelDataNumber(label: "Underway (hours)", data: Float(totals.totalHours), fractionalLength: 1) }
+							if totals.totalEngineTime > 0 {
+								HStack{ LabelDataNumber(label: "Engine Time (hrs)", data: totals.totalEngineTime, fractionalLength: 1) }
+							}
 						}
-						HStack{ LabelDataNumber(label: "Fuel Used (\(unit(UnitIndex.fuel)))", data: totals.totalFuelBurned, fractionalLength: 1) }
-						if totals.avgEconomy > 0 {
-							HStack{ LabelDataText(label: "Average (\(unit(UnitIndex.distance))/\(unit(UnitIndex.fuel)))", data: "\(totals.avgEconomy.formatted(.number.precision(.fractionLength(1))))") }
+						StatsBox(title: "FUEL", color: Color.orange) {
+							HStack{ LabelDataNumber(label: "Fuel at Start (\(unit(UnitIndex.fuel)))", data: totals.totalFuelStart, fractionalLength: 1) }
+							HStack{ LabelDataNumber(label: "Fuel Added (\(unit(UnitIndex.fuel)))", data: totals.totalFuelAddedEnroute, fractionalLength: 1) }
+							HStack{ LabelDataNumber(label: "Fuel at End (\(unit(UnitIndex.fuel)))", data: totals.totalFuelEnd, fractionalLength: 1) }
+							HStack{ LabelDataNumber(label: "Fuel Used (\(unit(UnitIndex.fuel)))", data: totals.totalFuelBurned, fractionalLength: 1) }
+							if totals.avgEconomy > 0 {
+								HStack{ LabelDataText(label: "Average (\(unit(UnitIndex.distance))/\(unit(UnitIndex.fuel)))", data: "\(totals.avgEconomy.formatted(.number.precision(.fractionLength(1))))") }
+							}
 						}
-						if totals.totalFuelCost > 0 {
-							HStack{ LabelDataCurrency(label: "Fuel Cost", data: totals.totalFuelCost, unit: "") }
+						if isDieselFamilyFuelType(vehicleDetails?.fuelType ?? "") || totals.totalDefStart > 0 || totals.totalDefAddedEnroute > 0 || totals.totalDefEnd > 0 {
+							StatsBox(title: "DEF", color: Color.cyan) {
+								HStack{ LabelDataNumber(label: "DEF at Start (\(unit(UnitIndex.def)))", data: totals.totalDefStart, fractionalLength: 1) }
+								HStack{ LabelDataNumber(label: "DEF Added (\(unit(UnitIndex.def)))", data: totals.totalDefAddedEnroute, fractionalLength: 1) }
+								HStack{ LabelDataNumber(label: "DEF at End (\(unit(UnitIndex.def)))", data: totals.totalDefEnd, fractionalLength: 1) }
+								HStack{ LabelDataNumber(label: "DEF Used (\(unit(UnitIndex.def)))", data: totals.totalDefStart + totals.totalDefAddedEnroute - totals.totalDefEnd, fractionalLength: 1) }
+								HStack{ LabelDataText(label: "DEF per Fuel (\(unit(UnitIndex.fuel)))", data: defRateText(defUsed: totals.totalDefStart + totals.totalDefAddedEnroute - totals.totalDefEnd, fuelUsed: totals.totalFuelAllLogs)) }
+								HStack{ LabelDataText(label: "\(distanceUnitName) per DEF (\(unit(UnitIndex.def)))", data: distancePerDefText(distance: totals.totalDistance, defUsed: totals.totalDefStart + totals.totalDefAddedEnroute - totals.totalDefEnd)) }
+							}
+						}
+						if totals.totalFuelCost > 0 || totals.totalFleetSavings > 0 || totals.avgFuelPrice > 0 || totals.totalOvernightNights > 0 || totals.totalOvernightCost > 0 {
+							StatsBox(title: "COST & STAY", color: Color.green) {
+								if totals.totalFuelCost > 0 {
+									HStack{ LabelDataCurrency(label: "Pump Price Fuel Cost", data: totals.totalFuelCost, unit: "") }
+								}
+								if totals.totalFleetSavings > 0 {
+									HStack{ LabelDataCurrency(label: "Discount Fuel Cost", data: totals.totalFuelCost - totals.totalFleetSavings, unit: "") }
+									HStack{ LabelDataCurrency(label: "Fleet Card Savings", data: totals.totalFleetSavings, unit: "") }
+								}
+								if totals.avgFuelPrice > 0 {
+									HStack{ LabelDataCurrency(label: "Avg Fuel Price/\(unit(UnitIndex.fuel))", data: totals.avgFuelPrice, unit: "") }
+								}
+								if totals.totalOvernightNights > 0 {
+									HStack{ LabelDataText(label: "Overnight Nights", data: "\(totals.totalOvernightNights)") }
+								}
+								if totals.totalOvernightCost > 0 {
+									HStack{ LabelDataCurrency(label: "Overnight Cost", data: totals.totalOvernightCost, unit: "") }
+								}
+							}
 						}
 						if totals.totalOilAdded > 0 {
-							HStack{ LabelDataNumber(label: "Oil Added (\(unit(UnitIndex.oil)))", data: totals.totalOilAdded, fractionalLength: 1) }
-						}
-						if totals.totalDEFAdded > 0 {
-							HStack{ LabelDataNumber(label: "DEF Added (\(unit(UnitIndex.def)))", data: totals.totalDEFAdded, fractionalLength: 1) }
+							StatsBox(title: "FLUIDS & OTHER", color: Color.gray) {
+								if totals.totalOilAdded > 0 {
+									HStack{ LabelDataNumber(label: "Oil Added (\(unit(UnitIndex.oil)))", data: totals.totalOilAdded, fractionalLength: 1) }
+								}
+							}
 						}
 					}
 				}
@@ -2557,26 +2961,65 @@ struct EditTripLog: View {
 								.foregroundStyle(.secondary)
 								.frame(maxWidth: .infinity, alignment: .center)
 							if let groupTotals = computeGroupTotals() {
-								HStack{ LabelDataText(label: "Trips in Group", data: "\(groupTotals.tripCount)") }
-								HStack{ LabelDataText(label: "Distance (\(unit(UnitIndex.distance)))", data: "\(groupTotals.totalDistance)") }
-								HStack{ LabelDataNumber(label: "Total Elapsed (hrs)", data: Float(groupTotals.totalElapsedHours), fractionalLength: 1) }
-								HStack{ LabelDataNumber(label: "Fuel Used (\(unit(UnitIndex.fuel)))", data: groupTotals.totalFuelBurned, fractionalLength: 1) }
-								if groupTotals.avgEconomy > 0 {
-									HStack{ LabelDataText(label: "Average (\(unit(UnitIndex.distance))/\(unit(UnitIndex.fuel)))", data: "\(groupTotals.avgEconomy.formatted(.number.precision(.fractionLength(1))))") }
+								StatsBox(title: "TIME & DISTANCE", color: Color.blue) {
+									HStack{ LabelDataText(label: "Trips in Group", data: "\(groupTotals.tripCount)") }
+									HStack{ LabelDataText(label: "Distance (\(unit(UnitIndex.distance)))", data: "\(groupTotals.totalDistance)") }
+									HStack{ LabelDataNumber(label: "Total Elapsed (hrs)", data: Float(groupTotals.totalElapsedHours), fractionalLength: 1) }
 								}
-								if groupTotals.totalFuelCost > 0 {
-									HStack{ LabelDataCurrency(label: "Fuel Cost", data: groupTotals.totalFuelCost, unit: "") }
+								StatsBox(title: "FUEL", color: Color.orange) {
+									HStack{ LabelDataNumber(label: "Fuel at Start (\(unit(UnitIndex.fuel)))", data: groupTotals.totalFuelStart, fractionalLength: 1) }
+									HStack{ LabelDataNumber(label: "Fuel Added (\(unit(UnitIndex.fuel)))", data: groupTotals.totalFuelAddedEnroute, fractionalLength: 1) }
+									HStack{ LabelDataNumber(label: "Fuel at End (\(unit(UnitIndex.fuel)))", data: groupTotals.totalFuelEnd, fractionalLength: 1) }
+									HStack{ LabelDataNumber(label: "Fuel Used (\(unit(UnitIndex.fuel)))", data: groupTotals.totalFuelBurned, fractionalLength: 1) }
+									if groupTotals.avgEconomy > 0 {
+										HStack{ LabelDataText(label: "Average (\(unit(UnitIndex.distance))/\(unit(UnitIndex.fuel)))", data: "\(groupTotals.avgEconomy.formatted(.number.precision(.fractionLength(1))))") }
+									}
+								}
+								if isDieselFamilyFuelType(vehicleDetails?.fuelType ?? "") || groupTotals.totalDefStart > 0 || groupTotals.totalDefAddedEnroute > 0 || groupTotals.totalDefEnd > 0 {
+									StatsBox(title: "DEF", color: Color.cyan) {
+										HStack{ LabelDataNumber(label: "DEF at Start (\(unit(UnitIndex.def)))", data: groupTotals.totalDefStart, fractionalLength: 1) }
+										HStack{ LabelDataNumber(label: "DEF Added (\(unit(UnitIndex.def)))", data: groupTotals.totalDefAddedEnroute, fractionalLength: 1) }
+										HStack{ LabelDataNumber(label: "DEF at End (\(unit(UnitIndex.def)))", data: groupTotals.totalDefEnd, fractionalLength: 1) }
+										HStack{ LabelDataNumber(label: "DEF Used (\(unit(UnitIndex.def)))", data: groupTotals.totalDefStart + groupTotals.totalDefAddedEnroute - groupTotals.totalDefEnd, fractionalLength: 1) }
+										HStack{ LabelDataText(label: "DEF per Fuel (\(unit(UnitIndex.fuel)))", data: defRateText(defUsed: groupTotals.totalDefStart + groupTotals.totalDefAddedEnroute - groupTotals.totalDefEnd, fuelUsed: groupTotals.totalFuelBurned)) }
+										HStack{ LabelDataText(label: "\(distanceUnitName) per DEF (\(unit(UnitIndex.def)))", data: distancePerDefText(distance: groupTotals.totalDistance, defUsed: groupTotals.totalDefStart + groupTotals.totalDefAddedEnroute - groupTotals.totalDefEnd)) }
+									}
+								}
+								if groupTotals.totalFuelCost > 0 || groupTotals.totalFleetSavings > 0 || groupTotals.avgFuelPrice > 0 || groupTotals.totalOvernightNights > 0 || groupTotals.totalOvernightCost > 0 {
+									StatsBox(title: "COST & STAY", color: Color.green) {
+										if groupTotals.totalFuelCost > 0 {
+											HStack{ LabelDataCurrency(label: "Pump Price Fuel Cost", data: groupTotals.totalFuelCost, unit: "") }
+										}
+										if groupTotals.totalFleetSavings > 0 {
+											HStack{ LabelDataCurrency(label: "Discount Fuel Cost", data: groupTotals.totalFuelCost - groupTotals.totalFleetSavings, unit: "") }
+											HStack{ LabelDataCurrency(label: "Fleet Card Savings", data: groupTotals.totalFleetSavings, unit: "") }
+										}
+										if groupTotals.avgFuelPrice > 0 {
+											HStack{ LabelDataCurrency(label: "Avg Fuel Price/\(unit(UnitIndex.fuel))", data: groupTotals.avgFuelPrice, unit: "") }
+										}
+										if groupTotals.totalOvernightNights > 0 {
+											HStack{ LabelDataText(label: "Overnight Nights", data: "\(groupTotals.totalOvernightNights)") }
+										}
+										if groupTotals.totalOvernightCost > 0 {
+											HStack{ LabelDataCurrency(label: "Overnight Cost", data: groupTotals.totalOvernightCost, unit: "") }
+										}
+									}
 								}
 								if groupTotals.totalOilAdded > 0 {
-									HStack{ LabelDataNumber(label: "Oil Added (\(unit(UnitIndex.oil)))", data: groupTotals.totalOilAdded, fractionalLength: 1) }
-								}
-								if groupTotals.totalDEFAdded > 0 {
-									HStack{ LabelDataNumber(label: "DEF Added (\(unit(UnitIndex.def)))", data: groupTotals.totalDEFAdded, fractionalLength: 1) }
+									StatsBox(title: "FLUIDS & OTHER", color: Color.gray) {
+										if groupTotals.totalOilAdded > 0 {
+											HStack{ LabelDataNumber(label: "Oil Added (\(unit(UnitIndex.oil)))", data: groupTotals.totalOilAdded, fractionalLength: 1) }
+										}
+									}
 								}
 							}
 						}
 					}
 				}
+				CardView {
+					AttachmentsSection(ownerType: "TripLog2", ownerKey: dataSet.logName)
+				}
+
 				// Hidden when no images are attached
 				if hasGraphics {
 					CardView {
@@ -2642,6 +3085,28 @@ struct EditTripLog: View {
 				}
 				refreshVehicleDetails()
 			}
+		}
+	}
+
+	/// Whether any RecordAttachment is linked to this travel log by name.
+	private func hasLinkedRecords(_ name: String) -> Bool {
+		guard !name.isEmpty else { return false }
+		var fd = FetchDescriptor<RecordAttachment>(predicate: #Predicate { $0.ownerType == "TripLog2" && $0.ownerKey == name })
+		fd.fetchLimit = 1
+		return ((try? modelContext.fetch(fd)) ?? []).isEmpty == false
+	}
+
+	/// Updates attachments that reference this travel log by name (LandShip's string-based
+	/// linking convention) so they survive a logName rename instead of silently orphaning.
+	private func renameLinkedRecords(from oldName: String, to newName: String) {
+		guard !oldName.isEmpty, oldName != newName else { return }
+		let fd = FetchDescriptor<RecordAttachment>(predicate: #Predicate { $0.ownerType == "TripLog2" && $0.ownerKey == oldName })
+		guard let records = try? modelContext.fetch(fd), !records.isEmpty else { return }
+		records.forEach { $0.ownerKey = newName }
+		do {
+			try modelContext.save()
+		} catch {
+			print("Failed to update linked attachments after travel log rename: \(error.localizedDescription)")
 		}
 	}
 
@@ -2749,35 +3214,44 @@ struct EditTripLog: View {
 		let stopExit6 = max(fuelExitTime6, fuelDateTime6)
 		// save fuel log(s) first to return the fuel log id(s) for saving
 		if createFuelLog1 {
-			fuelAdded1Log = add_editFuelRecord(saveOdometer: Int(fuelOdometer1), saveEngineHours: fuelEngHours1, saveQuantity: fuelAdded1, savePrice: fuelPrice1, saveLocation: fuelLocation1, saveLogId: fuelAdded1Log, saveOil: oilAdded1, saveDEF: defAdded1, saveNotes: fuelNotes1, saveOilChecked: oilChecked1, saveEngineCoolantChecked: engineCoolantChecked1, saveSecondaryCoolantChecked: secondaryCoolantChecked1, savePowerSteeringChecked: powerSteeringChecked1, saveBrakeFluidChecked: brakeFluidChecked1, saveTransmissionFluidChecked: transmissionFluidChecked1, saveRearAxleChecked: rearAxleChecked1, saveFrontAxleChecked: frontAxleChecked1, saveFuelWaterSeparatorChecked: fuelWaterSeparatorChecked1, saveAirSystemWaterBleedChecked: airSystemWaterBleedChecked1, saveCheckedFluidItems: FluidCheckList.currentLabels.filter { checkedFluidItems1.contains($0) }, saveDateTime: fuelDateTime1, saveImage1: fuelStop1Image1, saveImage2: fuelStop1Image2, saveImage3: fuelStop1Image3, saveFuelLevelStart: stopLevelStart1, saveFuelLevelEnd: stopLevelEnd1, saveDefLevel: stopDefLevelFinal1, saveFuelType: stopFuelType1, saveMatchByOdometer: !stopsForcedNew.contains(1), saveExitTime: stopExit1, saveFuelQuantityStart: stopFuelQtyStart1, saveFuelQuantityEnd: stopFuelQtyEnd1, saveDefQuantity: stopDefQty1, saveDefLevelStart: stopDefLevelStartFinal1, saveDefQuantityStart: stopDefQtyStart1, saveDefPrice: stopDefPrice1, saveTankAdded: stopTankAdded1, saveEngineOilAdded: stopEngineOilAdded1, saveDeiceFluidAdded: stopDeiceFluidAdded1, saveHydraulicFluidAdded: stopHydraulicFluidAdded1, saveBrakeFluidAdded: stopBrakeFluidAdded1, saveEngineTach: stopEngineTach1)
+			fuelAdded1Log = add_editFuelRecord(saveOdometer: Int(fuelOdometer1), saveEngineHours: fuelEngHours1, saveQuantity: fuelAdded1, savePrice: fuelPrice1, saveLocation: fuelLocation1, saveLogId: fuelAdded1Log, saveOil: oilAdded1, saveDEF: defAdded1, saveNotes: fuelNotes1, saveOilChecked: oilChecked1, saveEngineCoolantChecked: engineCoolantChecked1, saveSecondaryCoolantChecked: secondaryCoolantChecked1, savePowerSteeringChecked: powerSteeringChecked1, saveBrakeFluidChecked: brakeFluidChecked1, saveTransmissionFluidChecked: transmissionFluidChecked1, saveRearAxleChecked: rearAxleChecked1, saveFrontAxleChecked: frontAxleChecked1, saveFuelWaterSeparatorChecked: fuelWaterSeparatorChecked1, saveAirSystemWaterBleedChecked: airSystemWaterBleedChecked1, saveCheckedFluidItems: FluidCheckList.currentLabels.filter { checkedFluidItems1.contains($0) }, saveStickDepth: stickDepth1, saveDateTime: fuelDateTime1, saveImage1: fuelStop1Image1, saveImage2: fuelStop1Image2, saveImage3: fuelStop1Image3, saveFuelLevelStart: stopLevelStart1, saveFuelLevelEnd: stopLevelEnd1, saveDefLevel: stopDefLevelFinal1, saveFuelType: stopFuelType1, saveMatchByOdometer: !stopsForcedNew.contains(1), saveExitTime: stopExit1, saveFuelQuantityStart: stopFuelQtyStart1, saveFuelQuantityEnd: stopFuelQtyEnd1, saveDefQuantity: stopDefQty1, saveDefLevelStart: stopDefLevelStartFinal1, saveDefQuantityStart: stopDefQtyStart1, saveDefPrice: stopDefPrice1, saveTankAdded: stopTankAdded1, saveEngineOilAdded: stopEngineOilAdded1, saveDeiceFluidAdded: stopDeiceFluidAdded1, saveHydraulicFluidAdded: stopHydraulicFluidAdded1, saveBrakeFluidAdded: stopBrakeFluidAdded1, saveEngineTach: stopEngineTach1, saveLogName: stopFuelLogNames[1] ?? "", saveFleetCard: stopFleetCards[1] ?? "", saveDiscountPrice: stopDiscountPrices[1] ?? 0)
 		}
 		if createFuelLog2 {
-			fuelAdded2Log = add_editFuelRecord(saveOdometer: Int(fuelOdometer2), saveEngineHours: fuelEngHours2, saveQuantity: fuelAdded2, savePrice: fuelPrice2, saveLocation: fuelLocation2, saveLogId: fuelAdded2Log, saveOil: oilAdded2, saveDEF: defAdded2, saveNotes: fuelNotes2, saveOilChecked: oilChecked2, saveEngineCoolantChecked: engineCoolantChecked2, saveSecondaryCoolantChecked: secondaryCoolantChecked2, savePowerSteeringChecked: powerSteeringChecked2, saveBrakeFluidChecked: brakeFluidChecked2, saveTransmissionFluidChecked: transmissionFluidChecked2, saveRearAxleChecked: rearAxleChecked2, saveFrontAxleChecked: frontAxleChecked2, saveFuelWaterSeparatorChecked: fuelWaterSeparatorChecked2, saveAirSystemWaterBleedChecked: airSystemWaterBleedChecked2, saveCheckedFluidItems: FluidCheckList.currentLabels.filter { checkedFluidItems2.contains($0) }, saveDateTime: fuelDateTime2, saveImage1: fuelStop2Image1, saveImage2: fuelStop2Image2, saveImage3: fuelStop2Image3, saveFuelLevelStart: stopLevelStart2, saveFuelLevelEnd: stopLevelEnd2, saveDefLevel: stopDefLevelFinal2, saveFuelType: stopFuelType2, saveMatchByOdometer: !stopsForcedNew.contains(2), saveExitTime: stopExit2, saveFuelQuantityStart: stopFuelQtyStart2, saveFuelQuantityEnd: stopFuelQtyEnd2, saveDefQuantity: stopDefQty2, saveDefLevelStart: stopDefLevelStartFinal2, saveDefQuantityStart: stopDefQtyStart2, saveDefPrice: stopDefPrice2, saveTankAdded: stopTankAdded2, saveEngineOilAdded: stopEngineOilAdded2, saveDeiceFluidAdded: stopDeiceFluidAdded2, saveHydraulicFluidAdded: stopHydraulicFluidAdded2, saveBrakeFluidAdded: stopBrakeFluidAdded2, saveEngineTach: stopEngineTach2)
+			fuelAdded2Log = add_editFuelRecord(saveOdometer: Int(fuelOdometer2), saveEngineHours: fuelEngHours2, saveQuantity: fuelAdded2, savePrice: fuelPrice2, saveLocation: fuelLocation2, saveLogId: fuelAdded2Log, saveOil: oilAdded2, saveDEF: defAdded2, saveNotes: fuelNotes2, saveOilChecked: oilChecked2, saveEngineCoolantChecked: engineCoolantChecked2, saveSecondaryCoolantChecked: secondaryCoolantChecked2, savePowerSteeringChecked: powerSteeringChecked2, saveBrakeFluidChecked: brakeFluidChecked2, saveTransmissionFluidChecked: transmissionFluidChecked2, saveRearAxleChecked: rearAxleChecked2, saveFrontAxleChecked: frontAxleChecked2, saveFuelWaterSeparatorChecked: fuelWaterSeparatorChecked2, saveAirSystemWaterBleedChecked: airSystemWaterBleedChecked2, saveCheckedFluidItems: FluidCheckList.currentLabels.filter { checkedFluidItems2.contains($0) }, saveStickDepth: stickDepth2, saveDateTime: fuelDateTime2, saveImage1: fuelStop2Image1, saveImage2: fuelStop2Image2, saveImage3: fuelStop2Image3, saveFuelLevelStart: stopLevelStart2, saveFuelLevelEnd: stopLevelEnd2, saveDefLevel: stopDefLevelFinal2, saveFuelType: stopFuelType2, saveMatchByOdometer: !stopsForcedNew.contains(2), saveExitTime: stopExit2, saveFuelQuantityStart: stopFuelQtyStart2, saveFuelQuantityEnd: stopFuelQtyEnd2, saveDefQuantity: stopDefQty2, saveDefLevelStart: stopDefLevelStartFinal2, saveDefQuantityStart: stopDefQtyStart2, saveDefPrice: stopDefPrice2, saveTankAdded: stopTankAdded2, saveEngineOilAdded: stopEngineOilAdded2, saveDeiceFluidAdded: stopDeiceFluidAdded2, saveHydraulicFluidAdded: stopHydraulicFluidAdded2, saveBrakeFluidAdded: stopBrakeFluidAdded2, saveEngineTach: stopEngineTach2, saveLogName: stopFuelLogNames[2] ?? "", saveFleetCard: stopFleetCards[2] ?? "", saveDiscountPrice: stopDiscountPrices[2] ?? 0)
 		}
 		if createFuelLog3 {
-			fuelAdded3Log = add_editFuelRecord(saveOdometer: Int(fuelOdometer3), saveEngineHours: fuelEngHours3, saveQuantity: fuelAdded3, savePrice: fuelPrice3, saveLocation: fuelLocation3, saveLogId: fuelAdded3Log, saveOil: oilAdded3, saveDEF: defAdded3, saveNotes: fuelNotes3, saveOilChecked: oilChecked3, saveEngineCoolantChecked: engineCoolantChecked3, saveSecondaryCoolantChecked: secondaryCoolantChecked3, savePowerSteeringChecked: powerSteeringChecked3, saveBrakeFluidChecked: brakeFluidChecked3, saveTransmissionFluidChecked: transmissionFluidChecked3, saveRearAxleChecked: rearAxleChecked3, saveFrontAxleChecked: frontAxleChecked3, saveFuelWaterSeparatorChecked: fuelWaterSeparatorChecked3, saveAirSystemWaterBleedChecked: airSystemWaterBleedChecked3, saveCheckedFluidItems: FluidCheckList.currentLabels.filter { checkedFluidItems3.contains($0) }, saveDateTime: fuelDateTime3, saveImage1: fuelStop3Image1, saveImage2: fuelStop3Image2, saveImage3: fuelStop3Image3, saveFuelLevelStart: stopLevelStart3, saveFuelLevelEnd: stopLevelEnd3, saveDefLevel: stopDefLevelFinal3, saveFuelType: stopFuelType3, saveMatchByOdometer: !stopsForcedNew.contains(3), saveExitTime: stopExit3, saveFuelQuantityStart: stopFuelQtyStart3, saveFuelQuantityEnd: stopFuelQtyEnd3, saveDefQuantity: stopDefQty3, saveDefLevelStart: stopDefLevelStartFinal3, saveDefQuantityStart: stopDefQtyStart3, saveDefPrice: stopDefPrice3, saveTankAdded: stopTankAdded3, saveEngineOilAdded: stopEngineOilAdded3, saveDeiceFluidAdded: stopDeiceFluidAdded3, saveHydraulicFluidAdded: stopHydraulicFluidAdded3, saveBrakeFluidAdded: stopBrakeFluidAdded3, saveEngineTach: stopEngineTach3)
+			fuelAdded3Log = add_editFuelRecord(saveOdometer: Int(fuelOdometer3), saveEngineHours: fuelEngHours3, saveQuantity: fuelAdded3, savePrice: fuelPrice3, saveLocation: fuelLocation3, saveLogId: fuelAdded3Log, saveOil: oilAdded3, saveDEF: defAdded3, saveNotes: fuelNotes3, saveOilChecked: oilChecked3, saveEngineCoolantChecked: engineCoolantChecked3, saveSecondaryCoolantChecked: secondaryCoolantChecked3, savePowerSteeringChecked: powerSteeringChecked3, saveBrakeFluidChecked: brakeFluidChecked3, saveTransmissionFluidChecked: transmissionFluidChecked3, saveRearAxleChecked: rearAxleChecked3, saveFrontAxleChecked: frontAxleChecked3, saveFuelWaterSeparatorChecked: fuelWaterSeparatorChecked3, saveAirSystemWaterBleedChecked: airSystemWaterBleedChecked3, saveCheckedFluidItems: FluidCheckList.currentLabels.filter { checkedFluidItems3.contains($0) }, saveStickDepth: stickDepth3, saveDateTime: fuelDateTime3, saveImage1: fuelStop3Image1, saveImage2: fuelStop3Image2, saveImage3: fuelStop3Image3, saveFuelLevelStart: stopLevelStart3, saveFuelLevelEnd: stopLevelEnd3, saveDefLevel: stopDefLevelFinal3, saveFuelType: stopFuelType3, saveMatchByOdometer: !stopsForcedNew.contains(3), saveExitTime: stopExit3, saveFuelQuantityStart: stopFuelQtyStart3, saveFuelQuantityEnd: stopFuelQtyEnd3, saveDefQuantity: stopDefQty3, saveDefLevelStart: stopDefLevelStartFinal3, saveDefQuantityStart: stopDefQtyStart3, saveDefPrice: stopDefPrice3, saveTankAdded: stopTankAdded3, saveEngineOilAdded: stopEngineOilAdded3, saveDeiceFluidAdded: stopDeiceFluidAdded3, saveHydraulicFluidAdded: stopHydraulicFluidAdded3, saveBrakeFluidAdded: stopBrakeFluidAdded3, saveEngineTach: stopEngineTach3, saveLogName: stopFuelLogNames[3] ?? "", saveFleetCard: stopFleetCards[3] ?? "", saveDiscountPrice: stopDiscountPrices[3] ?? 0)
 		}
 		if createFuelLog4 {
-			fuelAdded4Log = add_editFuelRecord(saveOdometer: Int(fuelOdometer4), saveEngineHours: fuelEngHours4, saveQuantity: fuelAdded4, savePrice: fuelPrice4, saveLocation: fuelLocation4, saveLogId: fuelAdded4Log, saveOil: oilAdded4, saveDEF: defAdded4, saveNotes: fuelNotes4, saveOilChecked: oilChecked4, saveEngineCoolantChecked: engineCoolantChecked4, saveSecondaryCoolantChecked: secondaryCoolantChecked4, savePowerSteeringChecked: powerSteeringChecked4, saveBrakeFluidChecked: brakeFluidChecked4, saveTransmissionFluidChecked: transmissionFluidChecked4, saveRearAxleChecked: rearAxleChecked4, saveFrontAxleChecked: frontAxleChecked4, saveFuelWaterSeparatorChecked: fuelWaterSeparatorChecked4, saveAirSystemWaterBleedChecked: airSystemWaterBleedChecked4, saveCheckedFluidItems: FluidCheckList.currentLabels.filter { checkedFluidItems4.contains($0) }, saveDateTime: fuelDateTime4, saveImage1: fuelStop4Image1, saveImage2: fuelStop4Image2, saveImage3: fuelStop4Image3, saveFuelLevelStart: stopLevelStart4, saveFuelLevelEnd: stopLevelEnd4, saveDefLevel: stopDefLevelFinal4, saveFuelType: stopFuelType4, saveMatchByOdometer: !stopsForcedNew.contains(4), saveExitTime: stopExit4, saveFuelQuantityStart: stopFuelQtyStart4, saveFuelQuantityEnd: stopFuelQtyEnd4, saveDefQuantity: stopDefQty4, saveDefLevelStart: stopDefLevelStartFinal4, saveDefQuantityStart: stopDefQtyStart4, saveDefPrice: stopDefPrice4, saveTankAdded: stopTankAdded4, saveEngineOilAdded: stopEngineOilAdded4, saveDeiceFluidAdded: stopDeiceFluidAdded4, saveHydraulicFluidAdded: stopHydraulicFluidAdded4, saveBrakeFluidAdded: stopBrakeFluidAdded4, saveEngineTach: stopEngineTach4)
+			fuelAdded4Log = add_editFuelRecord(saveOdometer: Int(fuelOdometer4), saveEngineHours: fuelEngHours4, saveQuantity: fuelAdded4, savePrice: fuelPrice4, saveLocation: fuelLocation4, saveLogId: fuelAdded4Log, saveOil: oilAdded4, saveDEF: defAdded4, saveNotes: fuelNotes4, saveOilChecked: oilChecked4, saveEngineCoolantChecked: engineCoolantChecked4, saveSecondaryCoolantChecked: secondaryCoolantChecked4, savePowerSteeringChecked: powerSteeringChecked4, saveBrakeFluidChecked: brakeFluidChecked4, saveTransmissionFluidChecked: transmissionFluidChecked4, saveRearAxleChecked: rearAxleChecked4, saveFrontAxleChecked: frontAxleChecked4, saveFuelWaterSeparatorChecked: fuelWaterSeparatorChecked4, saveAirSystemWaterBleedChecked: airSystemWaterBleedChecked4, saveCheckedFluidItems: FluidCheckList.currentLabels.filter { checkedFluidItems4.contains($0) }, saveStickDepth: stickDepth4, saveDateTime: fuelDateTime4, saveImage1: fuelStop4Image1, saveImage2: fuelStop4Image2, saveImage3: fuelStop4Image3, saveFuelLevelStart: stopLevelStart4, saveFuelLevelEnd: stopLevelEnd4, saveDefLevel: stopDefLevelFinal4, saveFuelType: stopFuelType4, saveMatchByOdometer: !stopsForcedNew.contains(4), saveExitTime: stopExit4, saveFuelQuantityStart: stopFuelQtyStart4, saveFuelQuantityEnd: stopFuelQtyEnd4, saveDefQuantity: stopDefQty4, saveDefLevelStart: stopDefLevelStartFinal4, saveDefQuantityStart: stopDefQtyStart4, saveDefPrice: stopDefPrice4, saveTankAdded: stopTankAdded4, saveEngineOilAdded: stopEngineOilAdded4, saveDeiceFluidAdded: stopDeiceFluidAdded4, saveHydraulicFluidAdded: stopHydraulicFluidAdded4, saveBrakeFluidAdded: stopBrakeFluidAdded4, saveEngineTach: stopEngineTach4, saveLogName: stopFuelLogNames[4] ?? "", saveFleetCard: stopFleetCards[4] ?? "", saveDiscountPrice: stopDiscountPrices[4] ?? 0)
 		}
 		if createFuelLog5 {
-			fuelAdded5Log = add_editFuelRecord(saveOdometer: Int(fuelOdometer5), saveEngineHours: fuelEngHours5, saveQuantity: fuelAdded5, savePrice: fuelPrice5, saveLocation: fuelLocation5, saveLogId: fuelAdded5Log, saveOil: oilAdded5, saveDEF: defAdded5, saveNotes: fuelNotes5, saveOilChecked: oilChecked5, saveEngineCoolantChecked: engineCoolantChecked5, saveSecondaryCoolantChecked: secondaryCoolantChecked5, savePowerSteeringChecked: powerSteeringChecked5, saveBrakeFluidChecked: brakeFluidChecked5, saveTransmissionFluidChecked: transmissionFluidChecked5, saveRearAxleChecked: rearAxleChecked5, saveFrontAxleChecked: frontAxleChecked5, saveFuelWaterSeparatorChecked: fuelWaterSeparatorChecked5, saveAirSystemWaterBleedChecked: airSystemWaterBleedChecked5, saveCheckedFluidItems: FluidCheckList.currentLabels.filter { checkedFluidItems5.contains($0) }, saveDateTime: fuelDateTime5, saveImage1: fuelStop5Image1, saveImage2: fuelStop5Image2, saveImage3: fuelStop5Image3, saveFuelLevelStart: stopLevelStart5, saveFuelLevelEnd: stopLevelEnd5, saveDefLevel: stopDefLevelFinal5, saveFuelType: stopFuelType5, saveMatchByOdometer: !stopsForcedNew.contains(5), saveExitTime: stopExit5, saveFuelQuantityStart: stopFuelQtyStart5, saveFuelQuantityEnd: stopFuelQtyEnd5, saveDefQuantity: stopDefQty5, saveDefLevelStart: stopDefLevelStartFinal5, saveDefQuantityStart: stopDefQtyStart5, saveDefPrice: stopDefPrice5, saveTankAdded: stopTankAdded5, saveEngineOilAdded: stopEngineOilAdded5, saveDeiceFluidAdded: stopDeiceFluidAdded5, saveHydraulicFluidAdded: stopHydraulicFluidAdded5, saveBrakeFluidAdded: stopBrakeFluidAdded5, saveEngineTach: stopEngineTach5)
+			fuelAdded5Log = add_editFuelRecord(saveOdometer: Int(fuelOdometer5), saveEngineHours: fuelEngHours5, saveQuantity: fuelAdded5, savePrice: fuelPrice5, saveLocation: fuelLocation5, saveLogId: fuelAdded5Log, saveOil: oilAdded5, saveDEF: defAdded5, saveNotes: fuelNotes5, saveOilChecked: oilChecked5, saveEngineCoolantChecked: engineCoolantChecked5, saveSecondaryCoolantChecked: secondaryCoolantChecked5, savePowerSteeringChecked: powerSteeringChecked5, saveBrakeFluidChecked: brakeFluidChecked5, saveTransmissionFluidChecked: transmissionFluidChecked5, saveRearAxleChecked: rearAxleChecked5, saveFrontAxleChecked: frontAxleChecked5, saveFuelWaterSeparatorChecked: fuelWaterSeparatorChecked5, saveAirSystemWaterBleedChecked: airSystemWaterBleedChecked5, saveCheckedFluidItems: FluidCheckList.currentLabels.filter { checkedFluidItems5.contains($0) }, saveStickDepth: stickDepth5, saveDateTime: fuelDateTime5, saveImage1: fuelStop5Image1, saveImage2: fuelStop5Image2, saveImage3: fuelStop5Image3, saveFuelLevelStart: stopLevelStart5, saveFuelLevelEnd: stopLevelEnd5, saveDefLevel: stopDefLevelFinal5, saveFuelType: stopFuelType5, saveMatchByOdometer: !stopsForcedNew.contains(5), saveExitTime: stopExit5, saveFuelQuantityStart: stopFuelQtyStart5, saveFuelQuantityEnd: stopFuelQtyEnd5, saveDefQuantity: stopDefQty5, saveDefLevelStart: stopDefLevelStartFinal5, saveDefQuantityStart: stopDefQtyStart5, saveDefPrice: stopDefPrice5, saveTankAdded: stopTankAdded5, saveEngineOilAdded: stopEngineOilAdded5, saveDeiceFluidAdded: stopDeiceFluidAdded5, saveHydraulicFluidAdded: stopHydraulicFluidAdded5, saveBrakeFluidAdded: stopBrakeFluidAdded5, saveEngineTach: stopEngineTach5, saveLogName: stopFuelLogNames[5] ?? "", saveFleetCard: stopFleetCards[5] ?? "", saveDiscountPrice: stopDiscountPrices[5] ?? 0)
 		}
 		if createFuelLog6 {
-			fuelAdded6Log = add_editFuelRecord(saveOdometer: Int(fuelOdometer6), saveEngineHours: fuelEngHours6, saveQuantity: fuelAdded6, savePrice: fuelPrice6, saveLocation: fuelLocation6, saveLogId: fuelAdded6Log, saveOil: oilAdded6, saveDEF: defAdded6, saveNotes: fuelNotes6, saveOilChecked: oilChecked6, saveEngineCoolantChecked: engineCoolantChecked6, saveSecondaryCoolantChecked: secondaryCoolantChecked6, savePowerSteeringChecked: powerSteeringChecked6, saveBrakeFluidChecked: brakeFluidChecked6, saveTransmissionFluidChecked: transmissionFluidChecked6, saveRearAxleChecked: rearAxleChecked6, saveFrontAxleChecked: frontAxleChecked6, saveFuelWaterSeparatorChecked: fuelWaterSeparatorChecked6, saveAirSystemWaterBleedChecked: airSystemWaterBleedChecked6, saveCheckedFluidItems: FluidCheckList.currentLabels.filter { checkedFluidItems6.contains($0) }, saveDateTime: fuelDateTime6, saveImage1: fuelStop6Image1, saveImage2: fuelStop6Image2, saveImage3: fuelStop6Image3, saveFuelLevelStart: stopLevelStart6, saveFuelLevelEnd: stopLevelEnd6, saveDefLevel: stopDefLevelFinal6, saveFuelType: stopFuelType6, saveMatchByOdometer: !stopsForcedNew.contains(6), saveExitTime: stopExit6, saveFuelQuantityStart: stopFuelQtyStart6, saveFuelQuantityEnd: stopFuelQtyEnd6, saveDefQuantity: stopDefQty6, saveDefLevelStart: stopDefLevelStartFinal6, saveDefQuantityStart: stopDefQtyStart6, saveDefPrice: stopDefPrice6, saveTankAdded: stopTankAdded6, saveEngineOilAdded: stopEngineOilAdded6, saveDeiceFluidAdded: stopDeiceFluidAdded6, saveHydraulicFluidAdded: stopHydraulicFluidAdded6, saveBrakeFluidAdded: stopBrakeFluidAdded6, saveEngineTach: stopEngineTach6)
+			fuelAdded6Log = add_editFuelRecord(saveOdometer: Int(fuelOdometer6), saveEngineHours: fuelEngHours6, saveQuantity: fuelAdded6, savePrice: fuelPrice6, saveLocation: fuelLocation6, saveLogId: fuelAdded6Log, saveOil: oilAdded6, saveDEF: defAdded6, saveNotes: fuelNotes6, saveOilChecked: oilChecked6, saveEngineCoolantChecked: engineCoolantChecked6, saveSecondaryCoolantChecked: secondaryCoolantChecked6, savePowerSteeringChecked: powerSteeringChecked6, saveBrakeFluidChecked: brakeFluidChecked6, saveTransmissionFluidChecked: transmissionFluidChecked6, saveRearAxleChecked: rearAxleChecked6, saveFrontAxleChecked: frontAxleChecked6, saveFuelWaterSeparatorChecked: fuelWaterSeparatorChecked6, saveAirSystemWaterBleedChecked: airSystemWaterBleedChecked6, saveCheckedFluidItems: FluidCheckList.currentLabels.filter { checkedFluidItems6.contains($0) }, saveStickDepth: stickDepth6, saveDateTime: fuelDateTime6, saveImage1: fuelStop6Image1, saveImage2: fuelStop6Image2, saveImage3: fuelStop6Image3, saveFuelLevelStart: stopLevelStart6, saveFuelLevelEnd: stopLevelEnd6, saveDefLevel: stopDefLevelFinal6, saveFuelType: stopFuelType6, saveMatchByOdometer: !stopsForcedNew.contains(6), saveExitTime: stopExit6, saveFuelQuantityStart: stopFuelQtyStart6, saveFuelQuantityEnd: stopFuelQtyEnd6, saveDefQuantity: stopDefQty6, saveDefLevelStart: stopDefLevelStartFinal6, saveDefQuantityStart: stopDefQtyStart6, saveDefPrice: stopDefPrice6, saveTankAdded: stopTankAdded6, saveEngineOilAdded: stopEngineOilAdded6, saveDeiceFluidAdded: stopDeiceFluidAdded6, saveHydraulicFluidAdded: stopHydraulicFluidAdded6, saveBrakeFluidAdded: stopBrakeFluidAdded6, saveEngineTach: stopEngineTach6, saveLogName: stopFuelLogNames[6] ?? "", saveFleetCard: stopFleetCards[6] ?? "", saveDiscountPrice: stopDiscountPrices[6] ?? 0)
 		}
 
 		dataSet.inactive = inactive
 		dataSet.vehicleId = vehicleId
 		dataSet.logName = logName
+		// Refresh the stop pickers so a log just created here shows by name.
+		loadAvailableFuelLogs()
 		dataSet.tripGroup = tripGroup
+		dataSet.overnightStayType = overnightStayType.trimmingCharacters(in: .whitespacesAndNewlines)
+		dataSet.overnightStayName = overnightStayName.trimmingCharacters(in: .whitespacesAndNewlines)
+		dataSet.overnightStayNotes = overnightStayNotes.trimmingCharacters(in: .whitespacesAndNewlines)
+		dataSet.overnightNights = overnightNights
+		dataSet.overnightCostPerNight = overnightCostPerNight
 		dataSet.tripNotes = tripNotes
 		dataSet.createdAt = createdAt
 		dataSet.updatedAt = Date()
 		dataSet.tripDateTimeStart = tripDateTimeStart
 		dataSet.tripDateTimeEnd = tripDateTimeEnd
-		dataSet.odometerStart = odometerStart
-		dataSet.odometerEnd = odometerEnd
+		dataSet.odometerStartExact = odometerStart
+		dataSet.odometerEndExact = odometerEnd
+		dataSet.odometerStart = Int(odometerStart.rounded())
+		dataSet.odometerEnd = Int(odometerEnd.rounded())
 		dataSet.engHoursStart = engHoursStart
 		dataSet.engHoursEnd = engHoursEnd
 		dataSet.fuelQuantityStart = fuelQuantityStart
@@ -2908,6 +3382,7 @@ struct EditTripLog: View {
 		dataSet.startFuelWaterSeparatorChecked = startFuelWaterSeparatorChecked
 		dataSet.startAirSystemWaterBleedChecked = startAirSystemWaterBleedChecked
 		dataSet.startCheckedFluidItemsPacked = FluidCheckList.pack(FluidCheckList.currentLabels.filter { startCheckedFluidItems.contains($0) })
+		dataSet.startStickDepthsPacked = startCheckedFluidItems.contains(FluidCheckList.landFuelStick) ? StickDepths.pack(startStickDepth) : ""
 		dataSet.endOilChecked = endOilChecked
 		dataSet.endEngineCoolantChecked = endEngineCoolantChecked
 		dataSet.endSecondaryCoolantChecked = endSecondaryCoolantChecked
@@ -2919,6 +3394,7 @@ struct EditTripLog: View {
 		dataSet.endFuelWaterSeparatorChecked = endFuelWaterSeparatorChecked
 		dataSet.endAirSystemWaterBleedChecked = endAirSystemWaterBleedChecked
 		dataSet.endCheckedFluidItemsPacked = FluidCheckList.pack(FluidCheckList.currentLabels.filter { endCheckedFluidItems.contains($0) })
+		dataSet.endStickDepthsPacked = endCheckedFluidItems.contains(FluidCheckList.landFuelStick) ? StickDepths.pack(endStickDepth) : ""
 		dataSet.vehicleTowed = vehicleTowed
 		dataSet.image1 = image1
 		dataSet.image2 = image2
@@ -2978,9 +3454,9 @@ struct EditTripLog: View {
 			)
 			fetchDescriptor.fetchLimit = 1
 			if let vehicleRecord = try modelContext.fetch(fetchDescriptor).first {
-				if odometerEnd > vehicleRecord.mileage {
+				if Int(odometerEnd.rounded()) > vehicleRecord.mileage {
 					vehicleRecord.updatedAt = Date()
-					vehicleRecord.mileage = odometerEnd
+					vehicleRecord.mileage = Int(odometerEnd.rounded())
 				}
 				if engHoursEnd > vehicleRecord.engHours {
 					vehicleRecord.engHours = engHoursEnd
@@ -3029,17 +3505,36 @@ struct EditTripLog: View {
 				)
 				fetchDescriptor.fetchLimit = 1
 				if let towedVehicle = try modelContext.fetch(fetchDescriptor).first {
-					let distanceTraveled = max(0, odometerEnd - odometerStart)
-					if towedVehicle.mileageVirtual > 0 && distanceTraveled > 0 {
-						towedVehicle.mileageVirtual += distanceTraveled
-					} else {
-						towedVehicle.mileageVirtual = towedVehicle.mileage + distanceTraveled
+					// An unfinished trip (end odometer not entered yet) has no distance; leave the virtual odometer alone.
+					let distanceTraveled = max(0, Int((odometerEnd - odometerStart).rounded()))
+					// Apply only the change since this trip was last saved, so edits never double-count.
+					let delta = distanceTraveled - dataSet.towedDistanceApplied
+					if delta != 0 {
+						// A towed vehicle with no virtual odometer yet starts from its actual odometer.
+						let base = towedVehicle.mileageVirtual > 0 ? towedVehicle.mileageVirtual : towedVehicle.mileage
+						towedVehicle.mileageVirtual = max(0, base + delta)
+						dataSet.towedDistanceApplied = distanceTraveled
+						towedVehicle.updatedAt = Date()
+						try? modelContext.save()
 					}
-					towedVehicle.updatedAt = Date()
-					try? modelContext.save()
 				}
 			} catch {}
 		}
+	}
+	
+	/// Total distance credited to the towed vehicle across all travel logs that towed it.
+	///
+	/// Other trips contribute the distance already applied to its virtual odometer. This trip
+	/// contributes its saved amount, or — while editing, with `includeCurrentTrip` — its live
+	/// start/end distance, so the figure moves as the odometer fields are filled in.
+	func towedDistanceToDate(for towedName: String, includeCurrentTrip: Bool) -> Int {
+		guard !towedName.isEmpty else { return 0 }
+		let trips = (try? modelContext.fetch(FetchDescriptor<TripLog2>(predicate: #Predicate { $0.vehicleIdTowed == towedName }))) ?? []
+		let others = trips
+			.filter { $0.persistentModelID != dataSet.persistentModelID && $0.vehicleTowed }
+			.reduce(0) { $0 + $1.towedDistanceApplied }
+		let current = includeCurrentTrip ? max(0, Int((odometerEnd - odometerStart).rounded())) : dataSet.towedDistanceApplied
+		return others + current
 	}
 	
 	/// Attempts to locate an existing `FuelLog1` for this trip.
@@ -3084,7 +3579,7 @@ struct EditTripLog: View {
 	/// - If an existing record is found (via `searchFuelRecord`), it is updated; otherwise,
 	///   a new record is created and inserted.
 	/// - Returns: The `logId` of the created/updated record.
-	private func add_editFuelRecord(saveOdometer: Int, saveEngineHours: Float, saveQuantity: Float, savePrice: Float, saveLocation: String, saveLogId: String, saveOil: Float, saveDEF: Float, saveNotes: String, saveOilChecked: Bool, saveEngineCoolantChecked: Bool = false, saveSecondaryCoolantChecked: Bool = false, savePowerSteeringChecked: Bool = false, saveBrakeFluidChecked: Bool = false, saveTransmissionFluidChecked: Bool = false, saveRearAxleChecked: Bool = false, saveFrontAxleChecked: Bool = false, saveFuelWaterSeparatorChecked: Bool = false, saveAirSystemWaterBleedChecked: Bool = false, saveCheckedFluidItems: [String] = [], saveDateTime: Date = Date(), saveImage1: Data? = nil, saveImage2: Data? = nil, saveImage3: Data? = nil, saveFuelLevelStart: Float = 0.25, saveFuelLevelEnd: Float = 1.0, saveDefLevel: Float = 0.0, saveFuelType: String = "", saveMatchByOdometer: Bool = true, saveExitTime: Date? = nil, saveFuelQuantityStart: Float = 0, saveFuelQuantityEnd: Float = 0, saveDefQuantity: Float = 0, saveDefLevelStart: Float = 0, saveDefQuantityStart: Float = 0, saveDefPrice: Float = 0, saveTankAdded: [Float] = [], saveEngineOilAdded: [Float] = [], saveDeiceFluidAdded: Float = 0, saveHydraulicFluidAdded: Float = 0, saveBrakeFluidAdded: Float = 0, saveEngineTach: [Float] = []) -> String {
+	private func add_editFuelRecord(saveOdometer: Int, saveEngineHours: Float, saveQuantity: Float, savePrice: Float, saveLocation: String, saveLogId: String, saveOil: Float, saveDEF: Float, saveNotes: String, saveOilChecked: Bool, saveEngineCoolantChecked: Bool = false, saveSecondaryCoolantChecked: Bool = false, savePowerSteeringChecked: Bool = false, saveBrakeFluidChecked: Bool = false, saveTransmissionFluidChecked: Bool = false, saveRearAxleChecked: Bool = false, saveFrontAxleChecked: Bool = false, saveFuelWaterSeparatorChecked: Bool = false, saveAirSystemWaterBleedChecked: Bool = false, saveCheckedFluidItems: [String] = [], saveStickDepth: [Float] = StickDepths.empty, saveDateTime: Date = Date(), saveImage1: Data? = nil, saveImage2: Data? = nil, saveImage3: Data? = nil, saveFuelLevelStart: Float = 0.25, saveFuelLevelEnd: Float = 1.0, saveDefLevel: Float = 0.0, saveFuelType: String = "", saveMatchByOdometer: Bool = true, saveExitTime: Date? = nil, saveFuelQuantityStart: Float = 0, saveFuelQuantityEnd: Float = 0, saveDefQuantity: Float = 0, saveDefLevelStart: Float = 0, saveDefQuantityStart: Float = 0, saveDefPrice: Float = 0, saveTankAdded: [Float] = [], saveEngineOilAdded: [Float] = [], saveDeiceFluidAdded: Float = 0, saveHydraulicFluidAdded: Float = 0, saveBrakeFluidAdded: Float = 0, saveEngineTach: [Float] = [], saveLogName: String = "", saveFleetCard: String = "", saveDiscountPrice: Float = 0) -> String {
 		var logId: String = ""
 		
 		// get vehicle details (via Vehicle8)
@@ -3126,6 +3621,7 @@ struct EditTripLog: View {
 					existing.fuelWaterSeparatorChecked = saveFuelWaterSeparatorChecked
 					existing.airSystemWaterBleedChecked = saveAirSystemWaterBleedChecked
 					existing.checkedFluidItemsPacked = FluidCheckList.pack(saveCheckedFluidItems)
+						existing.fuelStickDepthsPacked = StickDepths.pack(saveStickDepth)
 					existing.fuelLevelStart1 = saveFuelLevelStart
 					existing.fuelLevelEnd1 = saveFuelLevelEnd
 					existing.fuelLevelStartFraction = functions.getFuelLevel(unit: saveFuelLevelStart)
@@ -3138,6 +3634,8 @@ struct EditTripLog: View {
 					existing.defLevelStartFraction = functions.getFuelLevel(unit: saveDefLevelStart)
 					existing.defQuantityStart = saveDefQuantityStart
 					existing.defPrice = saveDefPrice
+					existing.fleetCardName = saveFleetCard.trimmingCharacters(in: .whitespacesAndNewlines)
+					existing.fleetDiscountPrice = saveFleetCard.isEmpty ? 0 : saveDiscountPrice
 					existing.defLevelFraction = functions.getFuelLevel(unit: saveDefLevel)
 					existing.fuelType = saveFuelType.isEmpty ? fuelTypeVehicle : saveFuelType
 					existing.fuelDateTime = saveDateTime
@@ -3175,6 +3673,7 @@ struct EditTripLog: View {
 					existing.fuelWaterSeparatorChecked = saveFuelWaterSeparatorChecked
 					existing.airSystemWaterBleedChecked = saveAirSystemWaterBleedChecked
 					existing.checkedFluidItemsPacked = FluidCheckList.pack(saveCheckedFluidItems)
+						existing.fuelStickDepthsPacked = StickDepths.pack(saveStickDepth)
 					existing.fuelLevelStart1 = saveFuelLevelStart
 					existing.fuelLevelEnd1 = saveFuelLevelEnd
 					existing.fuelLevelStartFraction = functions.getFuelLevel(unit: saveFuelLevelStart)
@@ -3187,6 +3686,8 @@ struct EditTripLog: View {
 					existing.defLevelStartFraction = functions.getFuelLevel(unit: saveDefLevelStart)
 					existing.defQuantityStart = saveDefQuantityStart
 					existing.defPrice = saveDefPrice
+					existing.fleetCardName = saveFleetCard.trimmingCharacters(in: .whitespacesAndNewlines)
+					existing.fleetDiscountPrice = saveFleetCard.isEmpty ? 0 : saveDiscountPrice
 					existing.defLevelFraction = functions.getFuelLevel(unit: saveDefLevel)
 					existing.fuelType = saveFuelType.isEmpty ? fuelTypeVehicle : saveFuelType
 					existing.fuelDateTime = saveDateTime
@@ -3217,7 +3718,7 @@ struct EditTripLog: View {
 		let newRecord = FuelLog1(
 			logId: logId,
 			vehicleId: vehicleId,
-			logName: logName,
+			logName: saveLogName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? logName : saveLogName.trimmingCharacters(in: .whitespacesAndNewlines),
 			fuelNotes: newFuelNotes,
 			createdAt: Date(),
 			updatedAt: Date(),
@@ -3261,6 +3762,9 @@ struct EditTripLog: View {
 		)
 		applyTankAndFluidsAdded(to: newRecord, tank: saveTankAdded, engineOil: saveEngineOilAdded, deice: saveDeiceFluidAdded, hydraulic: saveHydraulicFluidAdded, brake: saveBrakeFluidAdded, engineTach: saveEngineTach)
 		newRecord.checkedFluidItemsPacked = FluidCheckList.pack(saveCheckedFluidItems)
+		newRecord.fuelStickDepthsPacked = StickDepths.pack(saveStickDepth)
+		newRecord.fleetCardName = saveFleetCard.trimmingCharacters(in: .whitespacesAndNewlines)
+		newRecord.fleetDiscountPrice = saveFleetCard.isEmpty ? 0 : saveDiscountPrice
 		modelContext.insert(newRecord)
 		do { try modelContext.save() } catch {}
 		return logId
@@ -3291,6 +3795,7 @@ struct EditTripLog: View {
 		var fuelWaterSeparatorChecked: Bool = false
 		var airSystemWaterBleedChecked: Bool = false
 		var checkedFluidItems: [String] = []
+			var stickDepth: [Float] = StickDepths.empty
 		var fuelDateTime: Date = Date()
 		var fuelExitTime: Date? = nil
 		var image1: Data? = nil
@@ -3305,6 +3810,8 @@ struct EditTripLog: View {
 		var defLevelStart: Float = 0
 		var defQuantityStart: Float = 0
 		var defPrice: Float = 0
+		var fleetCardName: String = ""
+		var fleetDiscountPrice: Float = 0
 		var fuelType: String = ""
 		var tankAdded: [Float] = []
 		var engineOilAdded: [Float] = []
@@ -3343,6 +3850,7 @@ struct EditTripLog: View {
 				data.fuelWaterSeparatorChecked = fetchModel.fuelWaterSeparatorChecked
 				data.airSystemWaterBleedChecked = fetchModel.airSystemWaterBleedChecked
 				data.checkedFluidItems = FluidCheckList.currentLabels.filter { FluidCheckList.unpack(fetchModel.checkedFluidItemsPacked).contains($0) }
+					data.stickDepth = StickDepths.unpack(fetchModel.fuelStickDepthsPacked)
 				data.fuelDateTime = fetchModel.fuelDateTime
 				data.fuelExitTime = fetchModel.fuelExitTime
 				data.image1 = fetchModel.image1
@@ -3357,6 +3865,8 @@ struct EditTripLog: View {
 				data.defLevelStart = fetchModel.defLevelStart1
 				data.defQuantityStart = fetchModel.defQuantityStart
 				data.defPrice = fetchModel.defPrice
+				data.fleetCardName = fetchModel.fleetCardName
+				data.fleetDiscountPrice = fetchModel.fleetDiscountPrice
 				data.fuelType = fetchModel.fuelType
 				data.tankAdded = [fetchModel.fuelTank1Added, fetchModel.fuelTank2Added, fetchModel.fuelTank3Added, fetchModel.fuelTank4Added, fetchModel.fuelTank5Added, fetchModel.fuelTank6Added]
 				data.engineOilAdded = [fetchModel.oilAddedEngine1, fetchModel.oilAddedEngine2, fetchModel.oilAddedEngine3, fetchModel.oilAddedEngine4, fetchModel.oilAddedEngine5, fetchModel.oilAddedEngine6]
@@ -3391,6 +3901,12 @@ struct EditTripLog: View {
 		"Fluid Checks (\(flags.filter { $0 }.count) completed)"
 	}
 	
+	/// "12.5 in" for a recorded fuel tank stick check, nil when the check wasn't done.
+	private func stickText(packed: String, depths: [Float]) -> String? {
+		guard FluidCheckList.unpack(packed).contains(FluidCheckList.landFuelStick), !depths.contains(where: { $0 > 0 }) else { return nil }
+		return "Checked"
+	}
+	
 	/// Seconds spent at an enroute stop.
 	/// - Returns: 0 when the stop is unused, or when either time was never recorded.
 	private func stopDuration(active: Bool, enter: Date?, exit: Date?) -> TimeInterval {
@@ -3407,7 +3923,87 @@ struct EditTripLog: View {
 	
 	/// Loads the vehicle's fuel logs so an enroute stop can be linked to a record that
 	/// already exists instead of always creating a new one.
+	/// The stop's Arrive time; a change made through the picker marks it as set by hand.
+	private func stopTimeBinding(_ stop: Int) -> Binding<Date> {
+		Binding(
+			get: {
+				switch stop {
+				case 1: return fuelDateTime1
+				case 2: return fuelDateTime2
+				case 3: return fuelDateTime3
+				case 4: return fuelDateTime4
+				case 5: return fuelDateTime5
+				default: return fuelDateTime6
+				}
+			},
+			set: { newValue in
+				stopTimeTouched.insert(stop)
+				switch stop {
+				case 1: fuelDateTime1 = newValue
+				case 2: fuelDateTime2 = newValue
+				case 3: fuelDateTime3 = newValue
+				case 4: fuelDateTime4 = newValue
+				case 5: fuelDateTime5 = newValue
+				default: fuelDateTime6 = newValue
+				}
+			}
+		)
+	}
+	
+	private func stopFleetCardBinding(_ stop: Int) -> Binding<String> {
+		Binding(get: { stopFleetCards[stop] ?? "" }, set: { stopFleetCards[stop] = $0 })
+	}
+	
+	private func stopDiscountBinding(_ stop: Int) -> Binding<Float> {
+		Binding(get: { stopDiscountPrices[stop] ?? 0 }, set: { stopDiscountPrices[stop] = $0 })
+	}
+	
+	/// Copies a fuel log's fleet card and discounted price into a stop's state.
+	private func loadStopFleet(_ stop: Int, _ d: FuelStopData) {
+		stopFleetCards[stop] = d.fleetCardName
+		stopDiscountPrices[stop] = d.fleetDiscountPrice
+	}
+	
+	/// True when an enroute stop recorded any oil, deice, hydraulic or brake fluid, or DEF.
+	private func stopHasFluids(_ stop: Int) -> Bool {
+		let oil = [stopEngineOilAdded1, stopEngineOilAdded2, stopEngineOilAdded3, stopEngineOilAdded4, stopEngineOilAdded5, stopEngineOilAdded6][stop - 1]
+		let deice = [stopDeiceFluidAdded1, stopDeiceFluidAdded2, stopDeiceFluidAdded3, stopDeiceFluidAdded4, stopDeiceFluidAdded5, stopDeiceFluidAdded6][stop - 1]
+		let hydraulic = [stopHydraulicFluidAdded1, stopHydraulicFluidAdded2, stopHydraulicFluidAdded3, stopHydraulicFluidAdded4, stopHydraulicFluidAdded5, stopHydraulicFluidAdded6][stop - 1]
+		let brake = [stopBrakeFluidAdded1, stopBrakeFluidAdded2, stopBrakeFluidAdded3, stopBrakeFluidAdded4, stopBrakeFluidAdded5, stopBrakeFluidAdded6][stop - 1]
+		if oil.contains(where: { $0 > 0 }) || deice > 0 || hydraulic > 0 || brake > 0 { return true }
+		guard isDieselFamilyFuelType(vehicleDetails?.fuelType ?? "") else { return false }
+		let defAdded = [defAdded1, defAdded2, defAdded3, defAdded4, defAdded5, defAdded6][stop - 1]
+		let defLevel = [stopDefLevel1, stopDefLevel2, stopDefLevel3, stopDefLevel4, stopDefLevel5, stopDefLevel6][stop - 1]
+		let defQty = [stopDefQty1, stopDefQty2, stopDefQty3, stopDefQty4, stopDefQty5, stopDefQty6][stop - 1]
+		return defAdded > 0 || defLevel > 0 || defQty > 0
+	}
+	
+	/// Read-only fleet card rows for an enroute stop; nothing when no card was used.
+	@ViewBuilder
+	private func stopFleetDetails(_ stop: Int) -> some View {
+		let card = stopFleetCards[stop] ?? ""
+		let discount = stopDiscountPrices[stop] ?? 0
+		let quantities = [fuelAdded1, fuelAdded2, fuelAdded3, fuelAdded4, fuelAdded5, fuelAdded6]
+		let prices = [fuelPrice1, fuelPrice2, fuelPrice3, fuelPrice4, fuelPrice5, fuelPrice6]
+		if !card.isEmpty {
+			let qty = quantities[stop - 1]
+			let pumpTotal = prices[stop - 1] * qty
+			HStack{LabelDataText(label: "Fleet Card", data: card)}
+			if discount > 0 {
+				HStack{LabelDataCurrency(label: "Discount Price", data: discount, unit: "/ \(unit(UnitIndex.fuel))")}
+				HStack{LabelDataCurrency(label: "Pump Total", data: pumpTotal, unit: "")}
+				HStack{LabelDataCurrency(label: "Discount Total", data: discount * qty, unit: "")}
+				HStack{LabelDataCurrency(label: "Savings", data: pumpTotal - discount * qty, unit: "")}
+			}
+		}
+	}
+	
+	private func stopLogNameBinding(_ stop: Int) -> Binding<String> {
+		Binding(get: { stopFuelLogNames[stop] ?? "" }, set: { stopFuelLogNames[stop] = $0 })
+	}
+	
 	private func loadAvailableFuelLogs() {
+		fleetCardChoices = FleetCards.choices(in: modelContext)
 		let vid = vehicleId
 		guard !vid.isEmpty else {
 			availableFuelLogs = []
@@ -3419,23 +4015,27 @@ struct EditTripLog: View {
 				sortBy: [SortDescriptor(\.fuelDateTime, order: .reverse)]
 			)
 			fd.fetchLimit = 200
-			availableFuelLogs = try modelContext.fetch(fd)
+			let rows = try modelContext.fetch(fd)
 				.filter { !$0.logId.isEmpty }
 				.map { log in
 					let qty = log.fuelAdded.formatted(.number.precision(.fractionLength(1)))
-					// Day and month only, no year or time — the fetch above already orders by the
-					// full timestamp. The station name goes ahead of the quantity: the menu label
-					// truncates at the tail, and the station identifies a log better than the volume.
+					// Prefer the log's own name; a log without one falls back to day, station and
+					// quantity (station ahead of quantity — the menu label truncates at the tail).
+					let name = log.logName.trimmingCharacters(in: .whitespacesAndNewlines)
 					let parts = [
 						functions.formatDate_DDMMM(date: log.fuelDateTime),
 						log.location.trimmingCharacters(in: .whitespacesAndNewlines),
 						"\(qty)\(unit(UnitIndex.fuel))"
 					]
-					return FuelLogChoice(
-						id: log.logId,
-						label: parts.filter { !$0.isEmpty }.joined(separator: " • ")
-					)
+					return (log: log, name: name, fallback: parts.filter { !$0.isEmpty }.joined(separator: " • "))
 				}
+			// Fuel log names aren't unique, so a repeated name gets its day appended to tell the logs apart.
+			let nameCounts = Dictionary(grouping: rows.filter { !$0.name.isEmpty }, by: { $0.name }).mapValues(\.count)
+			availableFuelLogs = rows.map { row in
+				let label = row.name.isEmpty ? row.fallback
+					: (nameCounts[row.name, default: 0] > 1 ? "\(row.name) • \(functions.formatDate_DDMMM(date: row.log.fuelDateTime))" : row.name)
+				return FuelLogChoice(id: row.log.logId, label: label)
+			}
 		} catch {
 			availableFuelLogs = []
 		}
@@ -3474,13 +4074,13 @@ struct EditTripLog: View {
 			fuelAdded1 = d.fuelAdded; fuelPrice1 = d.fuelPrice; fuelOdometer1 = d.fuelOdometer; fuelEngHours1 = d.fuelEngHours
 			fuelLocation1 = d.fuelLocation; oilAdded1 = d.oilAdded; defAdded1 = d.defAdded; fuelNotes1 = d.fuelNotes
 			stopTankAdded1 = d.tankAdded; stopEngineOilAdded1 = d.engineOilAdded; stopDeiceFluidAdded1 = d.deiceFluidAdded; stopHydraulicFluidAdded1 = d.hydraulicFluidAdded; stopBrakeFluidAdded1 = d.brakeFluidAdded; stopEngineTach1 = d.engineTach
-			oilChecked1 = d.oilChecked; engineCoolantChecked1 = d.engineCoolantChecked; secondaryCoolantChecked1 = d.secondaryCoolantChecked; powerSteeringChecked1 = d.powerSteeringChecked; brakeFluidChecked1 = d.brakeFluidChecked; transmissionFluidChecked1 = d.transmissionFluidChecked; rearAxleChecked1 = d.rearAxleChecked; frontAxleChecked1 = d.frontAxleChecked; fuelWaterSeparatorChecked1 = d.fuelWaterSeparatorChecked; airSystemWaterBleedChecked1 = d.airSystemWaterBleedChecked; checkedFluidItems1 = Set(d.checkedFluidItems)
+			oilChecked1 = d.oilChecked; engineCoolantChecked1 = d.engineCoolantChecked; secondaryCoolantChecked1 = d.secondaryCoolantChecked; powerSteeringChecked1 = d.powerSteeringChecked; brakeFluidChecked1 = d.brakeFluidChecked; transmissionFluidChecked1 = d.transmissionFluidChecked; rearAxleChecked1 = d.rearAxleChecked; frontAxleChecked1 = d.frontAxleChecked; fuelWaterSeparatorChecked1 = d.fuelWaterSeparatorChecked; airSystemWaterBleedChecked1 = d.airSystemWaterBleedChecked; checkedFluidItems1 = Set(d.checkedFluidItems); stickDepth1 = d.stickDepth
 			fuelDateTime1 = d.fuelDateTime
 			fuelStop1Image1 = d.image1; fuelStop1Image2 = d.image2; fuelStop1Image3 = d.image3
 			stopFuelLevelStart1 = d.fuelLevelStart; stopFuelLevelEnd1 = d.fuelLevelEnd; stopDefLevel1 = d.defLevel; stopFuelType1 = d.fuelType
 			stopFuelQtyStart1 = d.fuelQuantityStart; stopFuelQtyEnd1 = d.fuelQuantityEnd; stopDefQty1 = defQuantityOrDerived(d, capacity: Float(vehicleDetails?.defCapacity ?? 0))
 			stopDefLevelStart1 = d.defLevelStart; stopDefQtyStart1 = d.defQuantityStart
-			stopDefPrice1 = d.defPrice
+			stopDefPrice1 = d.defPrice; loadStopFleet(1, d)
 			if let exit = d.fuelExitTime { fuelExitTime1 = max(exit, fuelDateTime1) }
 			createFuelLog1 = true
 			if stopReason1.isEmpty { stopReason1 = "Fuel" }
@@ -3488,13 +4088,13 @@ struct EditTripLog: View {
 			fuelAdded2 = d.fuelAdded; fuelPrice2 = d.fuelPrice; fuelOdometer2 = d.fuelOdometer; fuelEngHours2 = d.fuelEngHours
 			fuelLocation2 = d.fuelLocation; oilAdded2 = d.oilAdded; defAdded2 = d.defAdded; fuelNotes2 = d.fuelNotes
 			stopTankAdded2 = d.tankAdded; stopEngineOilAdded2 = d.engineOilAdded; stopDeiceFluidAdded2 = d.deiceFluidAdded; stopHydraulicFluidAdded2 = d.hydraulicFluidAdded; stopBrakeFluidAdded2 = d.brakeFluidAdded; stopEngineTach2 = d.engineTach
-			oilChecked2 = d.oilChecked; engineCoolantChecked2 = d.engineCoolantChecked; secondaryCoolantChecked2 = d.secondaryCoolantChecked; powerSteeringChecked2 = d.powerSteeringChecked; brakeFluidChecked2 = d.brakeFluidChecked; transmissionFluidChecked2 = d.transmissionFluidChecked; rearAxleChecked2 = d.rearAxleChecked; frontAxleChecked2 = d.frontAxleChecked; fuelWaterSeparatorChecked2 = d.fuelWaterSeparatorChecked; airSystemWaterBleedChecked2 = d.airSystemWaterBleedChecked; checkedFluidItems2 = Set(d.checkedFluidItems)
+			oilChecked2 = d.oilChecked; engineCoolantChecked2 = d.engineCoolantChecked; secondaryCoolantChecked2 = d.secondaryCoolantChecked; powerSteeringChecked2 = d.powerSteeringChecked; brakeFluidChecked2 = d.brakeFluidChecked; transmissionFluidChecked2 = d.transmissionFluidChecked; rearAxleChecked2 = d.rearAxleChecked; frontAxleChecked2 = d.frontAxleChecked; fuelWaterSeparatorChecked2 = d.fuelWaterSeparatorChecked; airSystemWaterBleedChecked2 = d.airSystemWaterBleedChecked; checkedFluidItems2 = Set(d.checkedFluidItems); stickDepth2 = d.stickDepth
 			fuelDateTime2 = d.fuelDateTime
 			fuelStop2Image1 = d.image1; fuelStop2Image2 = d.image2; fuelStop2Image3 = d.image3
 			stopFuelLevelStart2 = d.fuelLevelStart; stopFuelLevelEnd2 = d.fuelLevelEnd; stopDefLevel2 = d.defLevel; stopFuelType2 = d.fuelType
 			stopFuelQtyStart2 = d.fuelQuantityStart; stopFuelQtyEnd2 = d.fuelQuantityEnd; stopDefQty2 = defQuantityOrDerived(d, capacity: Float(vehicleDetails?.defCapacity ?? 0))
 			stopDefLevelStart2 = d.defLevelStart; stopDefQtyStart2 = d.defQuantityStart
-			stopDefPrice2 = d.defPrice
+			stopDefPrice2 = d.defPrice; loadStopFleet(2, d)
 			if let exit = d.fuelExitTime { fuelExitTime2 = max(exit, fuelDateTime2) }
 			createFuelLog2 = true
 			if stopReason2.isEmpty { stopReason2 = "Fuel" }
@@ -3502,13 +4102,13 @@ struct EditTripLog: View {
 			fuelAdded3 = d.fuelAdded; fuelPrice3 = d.fuelPrice; fuelOdometer3 = d.fuelOdometer; fuelEngHours3 = d.fuelEngHours
 			fuelLocation3 = d.fuelLocation; oilAdded3 = d.oilAdded; defAdded3 = d.defAdded; fuelNotes3 = d.fuelNotes
 			stopTankAdded3 = d.tankAdded; stopEngineOilAdded3 = d.engineOilAdded; stopDeiceFluidAdded3 = d.deiceFluidAdded; stopHydraulicFluidAdded3 = d.hydraulicFluidAdded; stopBrakeFluidAdded3 = d.brakeFluidAdded; stopEngineTach3 = d.engineTach
-			oilChecked3 = d.oilChecked; engineCoolantChecked3 = d.engineCoolantChecked; secondaryCoolantChecked3 = d.secondaryCoolantChecked; powerSteeringChecked3 = d.powerSteeringChecked; brakeFluidChecked3 = d.brakeFluidChecked; transmissionFluidChecked3 = d.transmissionFluidChecked; rearAxleChecked3 = d.rearAxleChecked; frontAxleChecked3 = d.frontAxleChecked; fuelWaterSeparatorChecked3 = d.fuelWaterSeparatorChecked; airSystemWaterBleedChecked3 = d.airSystemWaterBleedChecked; checkedFluidItems3 = Set(d.checkedFluidItems)
+			oilChecked3 = d.oilChecked; engineCoolantChecked3 = d.engineCoolantChecked; secondaryCoolantChecked3 = d.secondaryCoolantChecked; powerSteeringChecked3 = d.powerSteeringChecked; brakeFluidChecked3 = d.brakeFluidChecked; transmissionFluidChecked3 = d.transmissionFluidChecked; rearAxleChecked3 = d.rearAxleChecked; frontAxleChecked3 = d.frontAxleChecked; fuelWaterSeparatorChecked3 = d.fuelWaterSeparatorChecked; airSystemWaterBleedChecked3 = d.airSystemWaterBleedChecked; checkedFluidItems3 = Set(d.checkedFluidItems); stickDepth3 = d.stickDepth
 			fuelDateTime3 = d.fuelDateTime
 			fuelStop3Image1 = d.image1; fuelStop3Image2 = d.image2; fuelStop3Image3 = d.image3
 			stopFuelLevelStart3 = d.fuelLevelStart; stopFuelLevelEnd3 = d.fuelLevelEnd; stopDefLevel3 = d.defLevel; stopFuelType3 = d.fuelType
 			stopFuelQtyStart3 = d.fuelQuantityStart; stopFuelQtyEnd3 = d.fuelQuantityEnd; stopDefQty3 = defQuantityOrDerived(d, capacity: Float(vehicleDetails?.defCapacity ?? 0))
 			stopDefLevelStart3 = d.defLevelStart; stopDefQtyStart3 = d.defQuantityStart
-			stopDefPrice3 = d.defPrice
+			stopDefPrice3 = d.defPrice; loadStopFleet(3, d)
 			if let exit = d.fuelExitTime { fuelExitTime3 = max(exit, fuelDateTime3) }
 			createFuelLog3 = true
 			if stopReason3.isEmpty { stopReason3 = "Fuel" }
@@ -3516,13 +4116,13 @@ struct EditTripLog: View {
 			fuelAdded4 = d.fuelAdded; fuelPrice4 = d.fuelPrice; fuelOdometer4 = d.fuelOdometer; fuelEngHours4 = d.fuelEngHours
 			fuelLocation4 = d.fuelLocation; oilAdded4 = d.oilAdded; defAdded4 = d.defAdded; fuelNotes4 = d.fuelNotes
 			stopTankAdded4 = d.tankAdded; stopEngineOilAdded4 = d.engineOilAdded; stopDeiceFluidAdded4 = d.deiceFluidAdded; stopHydraulicFluidAdded4 = d.hydraulicFluidAdded; stopBrakeFluidAdded4 = d.brakeFluidAdded; stopEngineTach4 = d.engineTach
-			oilChecked4 = d.oilChecked; engineCoolantChecked4 = d.engineCoolantChecked; secondaryCoolantChecked4 = d.secondaryCoolantChecked; powerSteeringChecked4 = d.powerSteeringChecked; brakeFluidChecked4 = d.brakeFluidChecked; transmissionFluidChecked4 = d.transmissionFluidChecked; rearAxleChecked4 = d.rearAxleChecked; frontAxleChecked4 = d.frontAxleChecked; fuelWaterSeparatorChecked4 = d.fuelWaterSeparatorChecked; airSystemWaterBleedChecked4 = d.airSystemWaterBleedChecked; checkedFluidItems4 = Set(d.checkedFluidItems)
+			oilChecked4 = d.oilChecked; engineCoolantChecked4 = d.engineCoolantChecked; secondaryCoolantChecked4 = d.secondaryCoolantChecked; powerSteeringChecked4 = d.powerSteeringChecked; brakeFluidChecked4 = d.brakeFluidChecked; transmissionFluidChecked4 = d.transmissionFluidChecked; rearAxleChecked4 = d.rearAxleChecked; frontAxleChecked4 = d.frontAxleChecked; fuelWaterSeparatorChecked4 = d.fuelWaterSeparatorChecked; airSystemWaterBleedChecked4 = d.airSystemWaterBleedChecked; checkedFluidItems4 = Set(d.checkedFluidItems); stickDepth4 = d.stickDepth
 			fuelDateTime4 = d.fuelDateTime
 			fuelStop4Image1 = d.image1; fuelStop4Image2 = d.image2; fuelStop4Image3 = d.image3
 			stopFuelLevelStart4 = d.fuelLevelStart; stopFuelLevelEnd4 = d.fuelLevelEnd; stopDefLevel4 = d.defLevel; stopFuelType4 = d.fuelType
 			stopFuelQtyStart4 = d.fuelQuantityStart; stopFuelQtyEnd4 = d.fuelQuantityEnd; stopDefQty4 = defQuantityOrDerived(d, capacity: Float(vehicleDetails?.defCapacity ?? 0))
 			stopDefLevelStart4 = d.defLevelStart; stopDefQtyStart4 = d.defQuantityStart
-			stopDefPrice4 = d.defPrice
+			stopDefPrice4 = d.defPrice; loadStopFleet(4, d)
 			if let exit = d.fuelExitTime { fuelExitTime4 = max(exit, fuelDateTime4) }
 			createFuelLog4 = true
 			if stopReason4.isEmpty { stopReason4 = "Fuel" }
@@ -3530,13 +4130,13 @@ struct EditTripLog: View {
 			fuelAdded5 = d.fuelAdded; fuelPrice5 = d.fuelPrice; fuelOdometer5 = d.fuelOdometer; fuelEngHours5 = d.fuelEngHours
 			fuelLocation5 = d.fuelLocation; oilAdded5 = d.oilAdded; defAdded5 = d.defAdded; fuelNotes5 = d.fuelNotes
 			stopTankAdded5 = d.tankAdded; stopEngineOilAdded5 = d.engineOilAdded; stopDeiceFluidAdded5 = d.deiceFluidAdded; stopHydraulicFluidAdded5 = d.hydraulicFluidAdded; stopBrakeFluidAdded5 = d.brakeFluidAdded; stopEngineTach5 = d.engineTach
-			oilChecked5 = d.oilChecked; engineCoolantChecked5 = d.engineCoolantChecked; secondaryCoolantChecked5 = d.secondaryCoolantChecked; powerSteeringChecked5 = d.powerSteeringChecked; brakeFluidChecked5 = d.brakeFluidChecked; transmissionFluidChecked5 = d.transmissionFluidChecked; rearAxleChecked5 = d.rearAxleChecked; frontAxleChecked5 = d.frontAxleChecked; fuelWaterSeparatorChecked5 = d.fuelWaterSeparatorChecked; airSystemWaterBleedChecked5 = d.airSystemWaterBleedChecked; checkedFluidItems5 = Set(d.checkedFluidItems)
+			oilChecked5 = d.oilChecked; engineCoolantChecked5 = d.engineCoolantChecked; secondaryCoolantChecked5 = d.secondaryCoolantChecked; powerSteeringChecked5 = d.powerSteeringChecked; brakeFluidChecked5 = d.brakeFluidChecked; transmissionFluidChecked5 = d.transmissionFluidChecked; rearAxleChecked5 = d.rearAxleChecked; frontAxleChecked5 = d.frontAxleChecked; fuelWaterSeparatorChecked5 = d.fuelWaterSeparatorChecked; airSystemWaterBleedChecked5 = d.airSystemWaterBleedChecked; checkedFluidItems5 = Set(d.checkedFluidItems); stickDepth5 = d.stickDepth
 			fuelDateTime5 = d.fuelDateTime
 			fuelStop5Image1 = d.image1; fuelStop5Image2 = d.image2; fuelStop5Image3 = d.image3
 			stopFuelLevelStart5 = d.fuelLevelStart; stopFuelLevelEnd5 = d.fuelLevelEnd; stopDefLevel5 = d.defLevel; stopFuelType5 = d.fuelType
 			stopFuelQtyStart5 = d.fuelQuantityStart; stopFuelQtyEnd5 = d.fuelQuantityEnd; stopDefQty5 = defQuantityOrDerived(d, capacity: Float(vehicleDetails?.defCapacity ?? 0))
 			stopDefLevelStart5 = d.defLevelStart; stopDefQtyStart5 = d.defQuantityStart
-			stopDefPrice5 = d.defPrice
+			stopDefPrice5 = d.defPrice; loadStopFleet(5, d)
 			if let exit = d.fuelExitTime { fuelExitTime5 = max(exit, fuelDateTime5) }
 			createFuelLog5 = true
 			if stopReason5.isEmpty { stopReason5 = "Fuel" }
@@ -3544,13 +4144,13 @@ struct EditTripLog: View {
 			fuelAdded6 = d.fuelAdded; fuelPrice6 = d.fuelPrice; fuelOdometer6 = d.fuelOdometer; fuelEngHours6 = d.fuelEngHours
 			fuelLocation6 = d.fuelLocation; oilAdded6 = d.oilAdded; defAdded6 = d.defAdded; fuelNotes6 = d.fuelNotes
 			stopTankAdded6 = d.tankAdded; stopEngineOilAdded6 = d.engineOilAdded; stopDeiceFluidAdded6 = d.deiceFluidAdded; stopHydraulicFluidAdded6 = d.hydraulicFluidAdded; stopBrakeFluidAdded6 = d.brakeFluidAdded; stopEngineTach6 = d.engineTach
-			oilChecked6 = d.oilChecked; engineCoolantChecked6 = d.engineCoolantChecked; secondaryCoolantChecked6 = d.secondaryCoolantChecked; powerSteeringChecked6 = d.powerSteeringChecked; brakeFluidChecked6 = d.brakeFluidChecked; transmissionFluidChecked6 = d.transmissionFluidChecked; rearAxleChecked6 = d.rearAxleChecked; frontAxleChecked6 = d.frontAxleChecked; fuelWaterSeparatorChecked6 = d.fuelWaterSeparatorChecked; airSystemWaterBleedChecked6 = d.airSystemWaterBleedChecked; checkedFluidItems6 = Set(d.checkedFluidItems)
+			oilChecked6 = d.oilChecked; engineCoolantChecked6 = d.engineCoolantChecked; secondaryCoolantChecked6 = d.secondaryCoolantChecked; powerSteeringChecked6 = d.powerSteeringChecked; brakeFluidChecked6 = d.brakeFluidChecked; transmissionFluidChecked6 = d.transmissionFluidChecked; rearAxleChecked6 = d.rearAxleChecked; frontAxleChecked6 = d.frontAxleChecked; fuelWaterSeparatorChecked6 = d.fuelWaterSeparatorChecked; airSystemWaterBleedChecked6 = d.airSystemWaterBleedChecked; checkedFluidItems6 = Set(d.checkedFluidItems); stickDepth6 = d.stickDepth
 			fuelDateTime6 = d.fuelDateTime
 			fuelStop6Image1 = d.image1; fuelStop6Image2 = d.image2; fuelStop6Image3 = d.image3
 			stopFuelLevelStart6 = d.fuelLevelStart; stopFuelLevelEnd6 = d.fuelLevelEnd; stopDefLevel6 = d.defLevel; stopFuelType6 = d.fuelType
 			stopFuelQtyStart6 = d.fuelQuantityStart; stopFuelQtyEnd6 = d.fuelQuantityEnd; stopDefQty6 = defQuantityOrDerived(d, capacity: Float(vehicleDetails?.defCapacity ?? 0))
 			stopDefLevelStart6 = d.defLevelStart; stopDefQtyStart6 = d.defQuantityStart
-			stopDefPrice6 = d.defPrice
+			stopDefPrice6 = d.defPrice; loadStopFleet(6, d)
 			if let exit = d.fuelExitTime { fuelExitTime6 = max(exit, fuelDateTime6) }
 			createFuelLog6 = true
 			if stopReason6.isEmpty { stopReason6 = "Fuel" }
@@ -3703,10 +4303,30 @@ struct EditTripLog: View {
 		}
 	}
 
+	/// Sets a stop's arrival (and matching departure) time directly.
+	private func setStopArrival(_ n: Int, to date: Date) {
+		switch n {
+		case 1: fuelDateTime1 = date; fuelExitTime1 = date
+		case 2: fuelDateTime2 = date; fuelExitTime2 = date
+		case 3: fuelDateTime3 = date; fuelExitTime3 = date
+		case 4: fuelDateTime4 = date; fuelExitTime4 = date
+		case 5: fuelDateTime5 = date; fuelExitTime5 = date
+		default: fuelDateTime6 = date; fuelExitTime6 = date
+		}
+	}
+
 	/// Seeds a freshly-created stop's Arrival Time from Departure's time, as a starting
 	/// point the pilot then adjusts — called once, right on the creation transition, never
 	/// on later edits (see the onChange handlers that call this).
 	private func seedStopDateTime(_ n: Int) {
+		// Only a stop that is genuinely new: no saved time, no linked fuel log, not set by hand,
+		// and not already seeded. Otherwise typing fuel, clearing the field and typing again
+		// (or linking a log whose Reason fills in) would snap a correct time back to Departure.
+		let storedTimes: [Date?] = [dataSet.fuelDateTime1, dataSet.fuelDateTime2, dataSet.fuelDateTime3, dataSet.fuelDateTime4, dataSet.fuelDateTime5, dataSet.fuelDateTime6]
+		let linkedLogs = [fuelAdded1Log, fuelAdded2Log, fuelAdded3Log, fuelAdded4Log, fuelAdded5Log, fuelAdded6Log]
+		guard !stopTimeTouched.contains(n), !seededStops.contains(n),
+			  storedTimes[n - 1] == nil, linkedLogs[n - 1].isEmpty else { return }
+		seededStops.insert(n)
 		switch n {
 		case 1: fuelDateTime1 = tripDateTimeStart
 		case 2: fuelDateTime2 = tripDateTimeStart
@@ -4213,11 +4833,16 @@ private extension EditTripLog {
 		let fuelBurned: Float
 		let fuelEconomy: Double
 		let totalFuelCost: Float
+		let totalDiscountCost: Float
+		let totalFleetSavings: Float
 		let weightedAvgFuelPrice: Float
 		let oilAdded: Float
 		let defAdded: Float
 		let imagesCount: Int
 		let totalFuelAdded: Float
+		let defAddedDuringTrip: Float
+		let defStart: Float
+		let defEnd: Float
 	}
 	
 	/// Computes trip duration, distance, fuel usage, economy, costs, and attachments count.
@@ -4267,7 +4892,7 @@ private extension EditTripLog {
 		let engineTime = max(0, engHoursEnd - engHoursStart)
 		
 		// Distance
-		let distance = max(0, dataSet.odometerEnd - dataSet.odometerStart)
+		let distance = dataSet.tripDistance
 		
 		// Total fuel added across all stops
 		let totalAdded = dataSet.fuelAdded1 + dataSet.fuelAdded2 + dataSet.fuelAdded3 + dataSet.fuelAdded4 + dataSet.fuelAdded5 + dataSet.fuelAdded6
@@ -4282,6 +4907,8 @@ private extension EditTripLog {
 		// Linked fuel logs (cost, price, oil, DEF) - weighted price by quantity
 		var totalCost: Float = 0
 		var totalQty: Float = 0
+		var discountCost: Float = 0
+		var fleetSavings: Float = 0
 		var priceQtyProduct: Float = 0
 		var oilTotal: Float = 0
 		var defTotal: Float = 0
@@ -4292,7 +4919,10 @@ private extension EditTripLog {
 				let logs = try modelContext.fetch(fd)
 				for l in logs {
 					totalCost += l.fuelCost
-					priceQtyProduct += (l.fuelPrice * l.fuelAdded)
+					discountCost += l.fleetDiscountTotal
+					fleetSavings += l.fleetSavings
+					// Average price uses what was actually paid per unit: the fleet card discount price when one applies.
+					priceQtyProduct += (l.hasFleetDiscount ? l.fleetDiscountPrice : l.fuelPrice) * l.fuelAdded
 					totalQty += l.fuelAdded
 					oilTotal += l.oilAdded
 					defTotal += l.defAdded
@@ -4315,12 +4945,73 @@ private extension EditTripLog {
 			fuelBurned: fuelBurned,
 			fuelEconomy: fuelEconomy,
 			totalFuelCost: totalCost,
+			totalDiscountCost: discountCost,
+			totalFleetSavings: fleetSavings,
 			weightedAvgFuelPrice: weightedAvgPrice,
 			oilAdded: oilTotal,
 			defAdded: defTotal,
 			imagesCount: imagesCount,
-			totalFuelAdded: totalAdded
+			totalFuelAdded: totalAdded,
+			defAddedDuringTrip: defAddedDuringTrips([dataSet]),
+			defStart: tripDefLevels(dataSet, capacity: Float(vehicleDetails?.defCapacity ?? 0)).start,
+			defEnd: tripDefLevels(dataSet, capacity: Float(vehicleDetails?.defCapacity ?? 0)).end
 		)
+	}
+	
+	/// DEF consumed per unit of fuel as a ratio to 1 and a percent, e.g. ".05:1 (5.0%)".
+	func defRateText(defUsed: Float, fuelUsed: Float) -> String {
+		guard defUsed > 0, fuelUsed > 0 else { return "—" }
+		let ratio = defUsed / fuelUsed
+		var number = localizedDecimal(ratio, 2)
+		// ".05" rather than "0.05" (or "0,05" in a comma-decimal region)
+		if number.hasPrefix("0") && number.count > 1 { number.removeFirst() }
+		return "\(number):1 (\(localizedDecimal(ratio * 100, 1))%)"
+	}
+	
+	/// The distance unit spelled out, e.g. "Miles" for "mi", for labels that read as a sentence.
+	var distanceUnitName: String {
+		let raw = unit(UnitIndex.distance)
+		switch raw.lowercased() {
+		case "mi", "mile", "miles": return "Miles"
+		case "km", "kilometer", "kilometers", "kilometre", "kilometres": return "Kilometers"
+		case "nm", "nmi": return "Nautical Miles"
+		default: return raw.isEmpty ? "Distance" : raw.capitalized
+		}
+	}
+	
+	/// Distance covered per unit of DEF used, e.g. "512.4".
+	func distancePerDefText(distance: Int, defUsed: Float) -> String {
+		guard defUsed > 0, distance > 0 else { return "—" }
+		return localizedDecimal(Float(distance) / defUsed, 1)
+	}
+	
+	/// DEF quantity at a trip's departure and arrival. Falls back to the eighths level times the
+	/// vehicle's DEF capacity when the exact quantity was never recorded.
+	func tripDefLevels(_ t: TripLog2, capacity: Float) -> (start: Float, end: Float) {
+		let start = t.defQuantityStart > 0 ? t.defQuantityStart : capacity * t.defLevel1
+		let end = t.defQuantityEnd > 0 ? t.defQuantityEnd : capacity * t.defLevelEnd1
+		return (start, end)
+	}
+	
+	/// DEF tank capacity by vehicle name.
+	func defCapacityByVehicle() -> [String: Float] {
+		let all = (try? modelContext.fetch(FetchDescriptor<Vehicle8>())) ?? []
+		return Dictionary(all.map { ($0.name, Float($0.defCapacity)) }, uniquingKeysWith: { first, _ in first })
+	}
+	
+	/// DEF added for a set of trips: DEF at their enroute stops, plus any fuel log entry (fueling
+	/// or DEF only) for the same vehicle dated within a trip's departure-to-arrival window.
+	/// Each fuel log counts once, however many trips or stops it falls under.
+	func defAddedDuringTrips(_ trips: [TripLog2]) -> Float {
+		let linkedIds = Set(trips.flatMap { [$0.fuelAdded1Log, $0.fuelAdded2Log, $0.fuelAdded3Log, $0.fuelAdded4Log, $0.fuelAdded5Log, $0.fuelAdded6Log] }.filter { !$0.isEmpty })
+		let candidates = (try? modelContext.fetch(FetchDescriptor<FuelLog1>(predicate: #Predicate { $0.defAdded > 0 }))) ?? []
+		var total: Float = 0
+		for log in candidates where !log.inactive {
+			let linked = linkedIds.contains(log.logId)
+			let inWindow = trips.contains { $0.vehicleId == log.vehicleId && $0.tripDateTimeEnd >= $0.tripDateTimeStart && log.fuelDateTime >= $0.tripDateTimeStart && log.fuelDateTime <= $0.tripDateTimeEnd }
+			if linked || inWindow { total += log.defAdded }
+		}
+		return total
 	}
 	
 	/// Aggregated totals across trips for the current vehicle up to this record's end date.
@@ -4332,10 +5023,22 @@ private extension EditTripLog {
 		let totalEngineTime: Float
 		let totalFuelBurned: Float
 		let avgEconomy: Double
+		let totalOvernightNights: Int
+		let totalOvernightCost: Float
 		let totalFuelCost: Float
+		let totalDiscountCost: Float
+		let totalFleetSavings: Float
 		let totalOilAdded: Float
 		let totalDEFAdded: Float
-	}
+			let avgFuelPrice: Float
+		let totalFuelStart: Float
+		let totalFuelAddedEnroute: Float
+		let totalFuelEnd: Float
+		let totalDefStart: Float
+		let totalDefAddedEnroute: Float
+		let totalDefEnd: Float
+		let totalFuelAllLogs: Float
+}
 	/// Computes cumulative distance, duration, fuel consumption, economy, and fluid totals.
 	///
 	/// The query includes all `TripLog2` entries for the same vehicle with an end date
@@ -4356,9 +5059,29 @@ private extension EditTripLog {
 		var totalHours: Double = 0
 		var totalEngineTime: Float = 0
 		var totalFuelBurned: Float = 0
+		var totalFuelStart: Float = 0
+		var totalFuelAddedEnroute: Float = 0
+		var totalFuelEnd: Float = 0
+		// DEF across every record for this vehicle: the level before the earliest record, all DEF
+		// added (trips and fuel logs, including DEF-only entries), and the level after the latest.
+		let defCapacity = defCapacityByVehicle()[vehicleId] ?? 0
+		var defStartPoint: (date: Date, qty: Float)? = nil
+		var defEndPoint: (date: Date, qty: Float)? = nil
+		func noteDefStart(_ date: Date, _ qty: Float) {
+			guard qty > 0 else { return }
+			if defStartPoint == nil || date < defStartPoint!.date { defStartPoint = (date, qty) }
+		}
+		func noteDefEnd(_ date: Date, _ qty: Float) {
+			guard qty > 0 else { return }
+			if defEndPoint == nil || date > defEndPoint!.date { defEndPoint = (date, qty) }
+		}
+		var totalOvernightNights = 0
+		var totalOvernightCost: Float = 0
 		
 		for t in trips {
-			let distance = max(0, t.odometerEnd - t.odometerStart)
+			totalOvernightNights += t.overnightNights
+			totalOvernightCost += Float(t.overnightNights) * t.overnightCostPerNight
+			let distance = t.tripDistance
 			totalDistance += distance
 			let rawInterval = t.tripDateTimeEnd.timeIntervalSince(t.tripDateTimeStart)
 			totalElapsedHours += max(0, rawInterval) / 3600.0
@@ -4371,6 +5094,12 @@ private extension EditTripLog {
 			stopSecs += stopDuration(active: t.fuelAdded6 > 0 || !t.stopReason6.isEmpty, enter: t.fuelDateTime6, exit: t.fuelExitTime6)
 			totalHours += max(0, rawInterval - stopSecs) / 3600.0
 			totalEngineTime += max(0, t.engHoursEnd - t.engHoursStart)
+			totalFuelStart += t.fuelQuantityStart
+			totalFuelAddedEnroute += t.fuelAdded1 + t.fuelAdded2 + t.fuelAdded3 + t.fuelAdded4 + t.fuelAdded5 + t.fuelAdded6
+			totalFuelEnd += t.fuelQuantityEnd
+			let defLevels = tripDefLevels(t, capacity: defCapacity)
+			noteDefStart(t.tripDateTimeStart, defLevels.start)
+			noteDefEnd(t.tripDateTimeEnd, defLevels.end)
 			let burned = (t.fuelQuantityStart + t.fuelAdded1 + t.fuelAdded2 + t.fuelAdded3 + t.fuelAdded4 + t.fuelAdded5 + t.fuelAdded6) - t.fuelQuantityEnd
 			totalFuelBurned += burned
 		}
@@ -4378,6 +5107,10 @@ private extension EditTripLog {
 		
 		// Aggregate all fuel logs for this vehicle up to this record's end date for total cost and fluids
 		var totalFuelCost: Float = 0
+		var totalDiscountCost: Float = 0
+		var totalFleetSavings: Float = 0
+		var totalFuelQty: Float = 0
+		var effectiveFuelCost: Float = 0
 		var totalOilAdded: Float = 0
 		var totalDEFAdded: Float = 0
 		do {
@@ -4387,10 +5120,20 @@ private extension EditTripLog {
 			let logs = try modelContext.fetch(fd)
 			for l in logs {
 				totalFuelCost += l.fuelCost
+				totalDiscountCost += l.fleetDiscountTotal
+				totalFleetSavings += l.fleetSavings
+				totalFuelQty += l.fuelAdded
+				effectiveFuelCost += l.hasFleetDiscount ? l.fleetDiscountTotal : l.fuelPrice * l.fuelAdded
 				totalOilAdded += l.oilAdded
 				totalDEFAdded += l.defAdded
+				noteDefStart(l.fuelDateTime, l.defQuantityStart > 0 ? l.defQuantityStart : defCapacity * l.defLevelStart1)
+				noteDefEnd(l.fuelExitTime ?? l.fuelDateTime, l.defQuantity > 0 ? l.defQuantity : defCapacity * l.defLevel1)
 			}
 		} catch {}
+		
+		let totalDefStart = defStartPoint?.qty ?? 0
+		let totalDefEnd = defEndPoint?.qty ?? 0
+		let totalDefAddedEnroute = totalDEFAdded
 		
 		return VehicleTotals(
 			tripCount: tripCount,
@@ -4400,9 +5143,21 @@ private extension EditTripLog {
 			totalEngineTime: totalEngineTime,
 			totalFuelBurned: totalFuelBurned,
 			avgEconomy: avgEconomy,
+			totalOvernightNights: totalOvernightNights,
+			totalOvernightCost: totalOvernightCost,
 			totalFuelCost: totalFuelCost,
+			totalDiscountCost: totalDiscountCost,
+			totalFleetSavings: totalFleetSavings,
 			totalOilAdded: totalOilAdded,
-			totalDEFAdded: totalDEFAdded
+			totalDEFAdded: totalDEFAdded,
+			avgFuelPrice: totalFuelQty > 0 ? effectiveFuelCost / totalFuelQty : 0,
+			totalFuelStart: totalFuelStart,
+			totalFuelAddedEnroute: totalFuelAddedEnroute,
+			totalFuelEnd: totalFuelEnd,
+			totalDefStart: totalDefStart,
+			totalDefAddedEnroute: totalDefAddedEnroute,
+			totalDefEnd: totalDefEnd,
+			totalFuelAllLogs: totalFuelQty
 		)
 	}
 
@@ -4412,10 +5167,21 @@ private extension EditTripLog {
 		let totalElapsedHours: Double
 		let totalFuelBurned: Float
 		let avgEconomy: Double
+		let totalOvernightNights: Int
+		let totalOvernightCost: Float
 		let totalFuelCost: Float
+		let totalDiscountCost: Float
+		let totalFleetSavings: Float
 		let totalOilAdded: Float
 		let totalDEFAdded: Float
-	}
+			let avgFuelPrice: Float
+		let totalFuelStart: Float
+		let totalFuelAddedEnroute: Float
+		let totalFuelEnd: Float
+		let totalDefStart: Float
+		let totalDefAddedEnroute: Float
+		let totalDefEnd: Float
+}
 
 	func computeGroupTotals() -> GroupTotals? {
 		guard !tripGroup.isEmpty else { return nil }
@@ -4429,16 +5195,36 @@ private extension EditTripLog {
 		var totalDistance = 0
 		var totalElapsedHours: Double = 0
 		var totalFuelBurned: Float = 0
+		var totalFuelStart: Float = 0
+		var totalFuelAddedEnroute: Float = 0
+		var totalFuelEnd: Float = 0
+		let defCapacities = defCapacityByVehicle()
+		var totalDefStart: Float = 0
+		var totalDefEnd: Float = 0
+		var totalOvernightNights = 0
+		var totalOvernightCost: Float = 0
 		for t in trips {
-			totalDistance += max(0, t.odometerEnd - t.odometerStart)
+			totalOvernightNights += t.overnightNights
+			totalOvernightCost += Float(t.overnightNights) * t.overnightCostPerNight
+			totalDistance += t.tripDistance
 			let rawInterval = t.tripDateTimeEnd.timeIntervalSince(t.tripDateTimeStart)
 			totalElapsedHours += max(0, rawInterval) / 3600.0
+			totalFuelStart += t.fuelQuantityStart
+			totalFuelAddedEnroute += t.fuelAdded1 + t.fuelAdded2 + t.fuelAdded3 + t.fuelAdded4 + t.fuelAdded5 + t.fuelAdded6
+			totalFuelEnd += t.fuelQuantityEnd
+			let defLevels = tripDefLevels(t, capacity: defCapacities[t.vehicleId] ?? 0)
+			totalDefStart += defLevels.start
+			totalDefEnd += defLevels.end
 			let burned = (t.fuelQuantityStart + t.fuelAdded1 + t.fuelAdded2 + t.fuelAdded3 + t.fuelAdded4 + t.fuelAdded5 + t.fuelAdded6) - t.fuelQuantityEnd
 			totalFuelBurned += burned
 		}
 		let avgEconomy: Double = totalFuelBurned > 0 ? Double(totalDistance) / Double(totalFuelBurned) : 0
 
 		var totalFuelCost: Float = 0
+		var totalDiscountCost: Float = 0
+		var totalFleetSavings: Float = 0
+		var totalFuelQty: Float = 0
+		var effectiveFuelCost: Float = 0
 		var totalOilAdded: Float = 0
 		var totalDEFAdded: Float = 0
 		do {
@@ -4453,6 +5239,10 @@ private extension EditTripLog {
 				let logs = try modelContext.fetch(fd)
 				for l in logs {
 					totalFuelCost += l.fuelCost
+					totalDiscountCost += l.fleetDiscountTotal
+					totalFleetSavings += l.fleetSavings
+					totalFuelQty += l.fuelAdded
+					effectiveFuelCost += l.hasFleetDiscount ? l.fleetDiscountTotal : l.fuelPrice * l.fuelAdded
 					totalOilAdded += l.oilAdded
 					totalDEFAdded += l.defAdded
 				}
@@ -4465,9 +5255,20 @@ private extension EditTripLog {
 			totalElapsedHours: totalElapsedHours,
 			totalFuelBurned: totalFuelBurned,
 			avgEconomy: avgEconomy,
+			totalOvernightNights: totalOvernightNights,
+			totalOvernightCost: totalOvernightCost,
 			totalFuelCost: totalFuelCost,
+			totalDiscountCost: totalDiscountCost,
+			totalFleetSavings: totalFleetSavings,
 			totalOilAdded: totalOilAdded,
-			totalDEFAdded: totalDEFAdded
+			totalDEFAdded: totalDEFAdded,
+			avgFuelPrice: totalFuelQty > 0 ? effectiveFuelCost / totalFuelQty : 0,
+			totalFuelStart: totalFuelStart,
+			totalFuelAddedEnroute: totalFuelAddedEnroute,
+			totalFuelEnd: totalFuelEnd,
+			totalDefStart: totalDefStart,
+			totalDefAddedEnroute: defAddedDuringTrips(trips),
+			totalDefEnd: totalDefEnd
 		)
 	}
 
@@ -4482,6 +5283,18 @@ private extension EditTripLog {
 				groups.insert(tripGroup, at: 0)
 			}
 			availableGroups = groups
+			// Overnight-stay categories: the two defaults plus any the user has added before.
+			var stayTypes = ["Hotel", "Campground"]
+			stayTypes += Set(all.map { $0.overnightStayType }).subtracting(stayTypes + [""]).sorted()
+			if !overnightStayType.isEmpty && !stayTypes.contains(overnightStayType) {
+				stayTypes.append(overnightStayType)
+			}
+			availableStayTypes = stayTypes
+			var stayNames = Array(Set(all.map { $0.overnightStayName }).subtracting([""])).sorted()
+			if !overnightStayName.isEmpty && !stayNames.contains(overnightStayName) {
+				stayNames.insert(overnightStayName, at: 0)
+			}
+			availableStayNames = stayNames
 			if !tripGroup.isEmpty && groups.contains(tripGroup) && tripGroupSelection == "__none__" {
 				tripGroupSelection = tripGroup
 			}
@@ -4489,10 +5302,36 @@ private extension EditTripLog {
 	}
 }
 
+/// Seeds a stop's arrival time, and re-syncs sequential trip values, when a stop first gains
+/// fuel or a reason. Kept out of `EditTripLog.body` so that body's long modifier chain stays
+/// within what the compiler can type-check.
+private struct StopSeedModifier: ViewModifier {
+	let fuelAdded: [Float]
+	let stopReason: [String]
+	let seed: (Int) -> Void
+	let sync: () -> Void
+
+	func body(content: Content) -> some View {
+		content
+			.onChange(of: fuelAdded) { old, new in
+				for i in new.indices where i < old.count && new[i] != old[i] {
+					if old[i] == 0, new[i] > 0 { seed(i + 1) }
+					if new[i] > 0 { sync() }
+				}
+			}
+			.onChange(of: stopReason) { old, new in
+				for i in new.indices where i < old.count && new[i] != old[i] {
+					if old[i].isEmpty, !new[i].isEmpty { seed(i + 1) }
+					if !new[i].isEmpty { sync() }
+				}
+			}
+	}
+}
+
 #Preview {
 	// In-memory SwiftData container for this preview
 	let config = ModelConfiguration(isStoredInMemoryOnly: true)
-	let container = try! ModelContainer(for: Vehicle8.self, TripLog2.self, FuelLog1.self, Settings1.self, configurations: config)
+	let container = try! ModelContainer(for: Vehicle8.self, TripLog2.self, FuelLog1.self, Settings1.self, RecordAttachment.self, configurations: config)
 
 	let context = container.mainContext
 

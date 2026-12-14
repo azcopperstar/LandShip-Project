@@ -15,9 +15,9 @@ struct NextServiceDueDetailView: View {
     private var unit: String { distanceUnit.isEmpty ? "mi" : distanceUnit }
     private var showVehicleNames: Bool { vehicleScope == "All Vehicles" || vehicleScope.isEmpty }
 
-    private var overdueCount: Int  { allDue.filter { $0.score < 0.01 }.count }
-    private var dueSoonCount: Int  { allDue.filter { $0.score >= 0.01 && $0.score < 0.15 }.count }
-    private var okCount: Int       { allDue.filter { $0.score >= 0.15 }.count }
+    private var overdueCount: Int  { allDue.filter { $0.status == .overdue }.count }
+    private var dueSoonCount: Int  { allDue.filter { $0.status == .dueSoon || $0.status == .comingUp }.count }
+    private var okCount: Int       { allDue.filter { $0.status == .ok }.count }
 
     var body: some View {
         ScrollView {
@@ -90,7 +90,8 @@ struct NextServiceDueDetailView: View {
 
     @ViewBuilder
     private func itemCard(_ due: DashboardView.UpcomingDue) -> some View {
-        let (statusLabel, statusColor) = urgencyInfo(score: due.score)
+        let statusLabel = due.status.label
+        let statusColor = due.status.color
 
         CardView {
             VStack(alignment: .leading, spacing: 10) {
@@ -135,7 +136,7 @@ struct NextServiceDueDetailView: View {
                     ProgressRing(
                         value: due.score,
                         label: "remaining",
-                        detail: "\(Int(due.score * 100))%"
+                        detail: "by \(due.scoreBasis(distanceUnit: unit))"
                     )
                     .frame(width: 80, height: 80)
 
@@ -143,21 +144,21 @@ struct NextServiceDueDetailView: View {
 
                         if due.intervalMiles > 0 {
                             metricGroup(title: "ODOMETER") {
-                                metricRow("Current",   "\(due.currentMiles.formatted()) \(unit)")
+                                metricRow("Current\(due.odometerSuffix)",   "\(due.currentMiles.formatted()) \(unit)")
                                 if let dam = due.dueAtMiles {
-                                    metricRow("Due At", "\(dam.formatted()) \(unit)", style: .highlighted)
+                                    metricRow("Due At", "\(dam.formatted()) \(unit)")
                                 }
                                 if let rm = due.remainingMiles {
-                                    metricRow("Remaining", "\(rm.formatted()) \(unit)", style: .dimmed)
+                                    metricRow("Remaining\(due.odometerSuffix)", "\(rm.formatted()) \(unit)", style: .highlighted)
                                 }
                             }
                         }
 
                         if due.intervalHours > 0 {
                             metricGroup(title: "ENGINE HOURS") {
-                                metricRow("Current",   String(format: "%.1f hrs", due.currentHours))
+                                metricRow("Current",   "\(localizedDecimal(due.currentHours, 1)) hrs")
                                 if let rh = due.remainingHours {
-                                    metricRow("Remaining", String(format: "%.1f hrs", max(0, rh)), style: .highlighted)
+                                    metricRow("Remaining", "\(localizedDecimal(max(0, rh), 1)) hrs", style: .highlighted)
                                 }
                             }
                         }
@@ -176,10 +177,10 @@ struct NextServiceDueDetailView: View {
                         if due.derivedIntervalMiles != nil || due.derivedIntervalHours != nil || due.derivedIntervalMonths != nil {
                             metricGroup(title: "LAST RECORDED INTERVAL") {
                                 if let dm = due.derivedIntervalMiles {
-                                    metricRow("Miles", "\(dm.formatted()) \(unit)", style: .dimmed)
+                                    metricRow(Functions().distanceName(unit), "\(dm.formatted()) \(unit)", style: .dimmed)
                                 }
                                 if let dh = due.derivedIntervalHours {
-                                    metricRow("Hours", String(format: "%.1f hrs", dh), style: .dimmed)
+                                    metricRow("Hours", "\(localizedDecimal(dh, 1)) hrs", style: .dimmed)
                                 }
                                 if let dmo = due.derivedIntervalMonths {
                                     metricRow("Months", "\(dmo) mo", style: .dimmed)
@@ -229,19 +230,10 @@ struct NextServiceDueDetailView: View {
 
     // MARK: - Urgency
 
-    private func urgencyInfo(score: Double) -> (String, Color) {
-        switch score {
-        case ..<0.01: return ("OVERDUE",   .red)
-        case ..<0.15: return ("DUE SOON",  .orange)
-        case ..<0.35: return ("COMING UP", .yellow)
-        default:      return ("OK",        .green)
-        }
-    }
-
     private func intervalDescription(_ due: DashboardView.UpcomingDue) -> String {
         var parts: [String] = []
         if due.intervalMiles > 0  { parts.append("every \(due.intervalMiles.formatted()) \(unit)") }
-        if due.intervalHours > 0  { parts.append("every \(String(format: "%.0f", due.intervalHours)) hrs") }
+        if due.intervalHours > 0  { parts.append("every \(localizedDecimal(due.intervalHours, 0)) hrs") }
         if due.intervalMonths > 0 { parts.append("every \(due.intervalMonths) month\(due.intervalMonths == 1 ? "" : "s")") }
         return parts.joined(separator: " / ")
     }
@@ -262,19 +254,20 @@ struct NextServiceDueDetailView: View {
                 let vId = item.vehicleId
                 guard let v = functions.loadVehicleDetails(context: modelContext, vehicleId: vId) else { continue }
 
-                let currentMiles = v.mileage
+                let actualCurrentMiles = v.mileage
                 let currentHours = v.engHours
 
                 // Fetch last 2 records — derive actual interval if history exists, else fall back to database values
                 var lastDate: Date? = nil
                 var lastMiles: Int = 0
+                var lastMilesVirtual: Int = 0
                 var lastHours: Float = 0.0
                 var capturedDerivedMiles: Int? = nil
                 var capturedDerivedHours: Float? = nil
                 var capturedDerivedMonths: Int? = nil
-                var effectiveIntervalMiles: Int = item.intervalMiles
-                var effectiveIntervalHours: Float = item.intervalHours
-                var effectiveIntervalMonths: Int = item.intervalMonths
+                let effectiveIntervalMiles: Int = item.intervalMiles
+                let effectiveIntervalHours: Float = item.intervalHours
+                let effectiveIntervalMonths: Int = item.intervalMonths
                 do {
                     let mxName = item.mxName
                     var fdRec = FetchDescriptor<ServiceRecords1>(
@@ -286,24 +279,25 @@ struct NextServiceDueDetailView: View {
                     if let rec0 = recs.first {
                         lastDate  = rec0.mxDate
                         lastMiles = rec0.Miles
+                        lastMilesVirtual = rec0.milesVirtual
                         lastHours = rec0.engHours
                         if recs.count >= 2 {
                             let rec1 = recs[1]
                             let derivedMiles = rec0.Miles - rec1.Miles
-                            if derivedMiles > 0 { effectiveIntervalMiles = derivedMiles }
                             let derivedHours = rec0.engHours - rec1.engHours
-                            if derivedHours > 0 { effectiveIntervalHours = derivedHours }
                             let derivedMonths = Calendar(identifier: .gregorian)
                                 .dateComponents([.month], from: rec1.mxDate, to: rec0.mxDate).month ?? 0
-                            if derivedMonths > 0 { effectiveIntervalMonths = derivedMonths }
-                            capturedDerivedMiles = derivedMiles > 0 ? derivedMiles : nil
-                            capturedDerivedHours = derivedHours > 0 ? derivedHours : nil
-                            capturedDerivedMonths = derivedMonths > 0 ? derivedMonths : nil
+                            // A 0 database interval means the item doesn't track that measure.
+                            capturedDerivedMiles = (item.intervalMiles > 0 && derivedMiles > 0) ? derivedMiles : nil
+                            capturedDerivedHours = (item.intervalHours > 0 && derivedHours > 0) ? derivedHours : nil
+                            capturedDerivedMonths = (item.intervalMonths > 0 && derivedMonths > 0) ? derivedMonths : nil
                         }
                     }
                 } catch {}
 
-                let milesSince = (lastMiles > 0 && currentMiles >= lastMiles) ? (currentMiles - lastMiles) : 0
+                let odo = item.odometerProgress(currentMiles: actualCurrentMiles, lastMiles: lastMiles, currentVirtual: v.mileageVirtual, lastVirtual: lastMilesVirtual)
+                let milesSince = odo.since
+                let currentMiles = odo.current
                 let hoursSince = (lastHours > 0 && currentHours >= lastHours) ? (currentHours - lastHours) : 0
 
                 let remainingMiles: Int?   = effectiveIntervalMiles > 0 ? max(0, effectiveIntervalMiles - milesSince) : nil
@@ -340,7 +334,7 @@ struct NextServiceDueDetailView: View {
                     currentMiles:   currentMiles,
                     currentHours:   currentHours,
                     lastServiceDate:  lastDate,
-                    lastServiceMiles: lastMiles,
+                    lastServiceMiles: odo.last,
                     lastServiceHours: lastHours,
                     derivedIntervalMiles: capturedDerivedMiles,
                     derivedIntervalHours: capturedDerivedHours,
@@ -350,7 +344,8 @@ struct NextServiceDueDetailView: View {
                     remainingDays:  remainingDays,
                     dueAtMiles:     dueAtMiles,
                     dueDate:        dueDate,
-                    score:          score
+                    score:          score,
+                    usesVirtualOdometer: odo.usesVirtual
                 ))
             }
 

@@ -150,7 +150,7 @@ struct pdfReportParts: View {
 			"Exchange Unit", "Core Return Due Date", "Core Returned Date", "Core Deposit Amount"
 		]
 		let rows: [[String]] = parts.map { p in
-			let vehicleName = p.vehicleId.isEmpty ? "" : functions.getVehicleDisplayName(vehicleId: p.vehicleId, context: modelContext)
+			let vehicleName = p.vehicleId.isEmpty ? "" : p.assignedVehicleNames.map { functions.getVehicleDisplayName(vehicleId: $0, context: modelContext) }.joined(separator: "; ")
 			return [
 				CSVField.bool(p.inactive), CSVField.date(p.createdAt), CSVField.date(p.updatedAt), p.vehicleId, vehicleName,
 				p.vehicleSystem, p.partName, p.partNumber, p.partManufacture, p.partDescription, p.Notes,
@@ -188,8 +188,9 @@ struct pdfReportParts: View {
 			])
 		} else {
 			let vehicleId = scope
+			let needle = MxParts1.vehicleMatchNeedle(vehicleId)
 			descriptor = FetchDescriptor<MxParts1>(
-				predicate: #Predicate<MxParts1> { $0.vehicleId == vehicleId },
+				predicate: #Predicate<MxParts1> { $0.vehicleId == vehicleId || $0.additionalVehicleIds.contains(needle) },
 				sortBy: [SortDescriptor(\.partName, order: .forward)]
 			)
 		}
@@ -259,7 +260,7 @@ struct pdfReportParts: View {
 	}
 
 	private func partCell(_ part: MxParts1) -> PDFCell {
-		let vehicleName = part.vehicleId.isEmpty ? nil : functions.getVehicleDisplayName(vehicleId: part.vehicleId, context: modelContext)
+		let vehicleName = part.vehicleId.isEmpty ? nil : part.assignedVehicleNames.map { functions.getVehicleDisplayName(vehicleId: $0, context: modelContext) }.joined(separator: ", ")
 
 		var groups: [PDFFieldGroup] = []
 		if let identity = fieldGroup(nil, [

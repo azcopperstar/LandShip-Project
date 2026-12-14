@@ -365,7 +365,7 @@ struct LiveCheckListView: View {
                                     isEditingName = false
                                 }
                             } else {
-                                Text(item.itemName)
+                                Text(challengeResponseAttributed(item))
                                     .font(.headline)
                             }
                             Spacer()
@@ -439,22 +439,7 @@ struct LiveCheckListView: View {
             if isRowExpanded(item) {
                 // Expanded inline editor for all fields
                 VStack(alignment: .leading, spacing: 12) {
-                    Group {
-                        LabeledContent("Item Name:") {
-                            HStack(spacing: 6) {
-                                let nameBinding: Binding<String> = Binding<String>(
-                                    get: { item.itemName },
-                                    set: { v in item.itemName = v; persistChange(for: item) }
-                                )
-                                TextField("Item Name", text: nameBinding)
-                                ItemNameSuggestionsMenu(names: uniqueItemNames()) { selected in
-                                    item.itemName = selected
-                                    persistChange(for: item)
-                                }
-                                .accessibilityLabel("Item name suggestions")
-                            }
-                        }
-                    }
+                    challengeResponseEditor(item, showSuggestions: true)
 
                     Group {
                         LabeledContent("Description:") {
@@ -650,7 +635,7 @@ struct LiveCheckListView: View {
                                     isEditingName = false
                                 }
                             } else {
-                                Text(subItem.itemName)
+                                Text(challengeResponseAttributed(subItem))
                                     .font(.subheadline)
                             }
                             Spacer()
@@ -698,13 +683,7 @@ struct LiveCheckListView: View {
             // Expanded editor for sub-item
             if isRowExpanded(subItem) {
                 VStack(alignment: .leading, spacing: 8) {
-                    LabeledContent("Name:") {
-                        TextField("Sub-Item Name", text: Binding(
-                            get: { subItem.itemName },
-                            set: { v in subItem.itemName = v; persistChange(for: subItem) }
-                        ))
-                        .font(.caption)
-                    }
+                    challengeResponseEditor(subItem, showSuggestions: false)
                     
                     LabeledContent("Description:") {
                         TextField("Description", text: Binding(
@@ -753,6 +732,113 @@ struct LiveCheckListView: View {
             Button("Delete", role: .destructive) {
                 itemToDelete = subItem
                 showDeleteConfirmation = true
+            }
+        }
+    }
+
+    // MARK: - Challenge / response
+
+    private func checklistColor(_ hex: String) -> Color? {
+        hex.isEmpty ? nil : Color(hex: hex)
+    }
+
+    /// The row title: challenge, optional separator, then response — each in its own color
+    /// when one is set, otherwise the default text color.
+    private func challengeResponseAttributed(_ item: CheckListItem) -> AttributedString {
+        // A ticked-off item greys out entirely; unticking restores its own colors.
+        let done = item.itemCompleted
+        var challenge = AttributedString(item.itemName)
+        if done { challenge.foregroundColor = .gray }
+        else if let c = checklistColor(item.challengeColorHex) { challenge.foregroundColor = c }
+        if item.challengeBold { challenge.inlinePresentationIntent = .stronglyEmphasized }
+        guard !item.itemResponse.isEmpty else { return challenge }
+        var separator = AttributedString(checklistSeparatorText(item.itemSeparator, response: item.itemResponse))
+        if done { separator.foregroundColor = .gray }
+        else if let c = checklistColor(item.challengeColorHex) { separator.foregroundColor = c }
+        if item.challengeBold { separator.inlinePresentationIntent = .stronglyEmphasized }
+        var response = AttributedString(item.itemResponse)
+        if done { response.foregroundColor = .gray }
+        else if let c = checklistColor(item.responseColorHex) { response.foregroundColor = c }
+        if item.responseBold { response.inlinePresentationIntent = .stronglyEmphasized }
+        return challenge + separator + response
+    }
+
+    private func colorBinding(_ item: CheckListItem, _ keyPath: ReferenceWritableKeyPath<CheckListItem, String>) -> Binding<Color> {
+        Binding(
+            get: { checklistColor(item[keyPath: keyPath]) ?? .primary },
+            set: { newColor in
+                item[keyPath: keyPath] = newColor.hexString()
+                persistChange(for: item)
+            }
+        )
+    }
+
+    /// Challenge, separator, response and the two colors, shared by items and sub-items.
+    @ViewBuilder
+    private func challengeResponseEditor(_ item: CheckListItem, showSuggestions: Bool) -> some View {
+        Group {
+            LabeledContent("Challenge:") {
+                HStack(spacing: 6) {
+                    TextField("e.g. Park Brake", text: Binding<String>(
+                        get: { item.itemName },
+                        set: { v in item.itemName = v; persistChange(for: item) }
+                    ))
+                    if showSuggestions {
+                        ItemNameSuggestionsMenu(names: uniqueItemNames()) { selected in
+                            item.itemName = selected
+                            persistChange(for: item)
+                        }
+                        .accessibilityLabel("Challenge suggestions")
+                    }
+                }
+            }
+            LabeledContent("Separator:") {
+                Picker("", selection: Binding<String>(
+                    get: { item.itemSeparator },
+                    set: { v in item.itemSeparator = v; persistChange(for: item) }
+                )) {
+                    ForEach(checklistSeparatorChoices, id: \.value) { choice in
+                        Text(choice.label).tag(choice.value)
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
+            LabeledContent("Response:") {
+                TextField("e.g. SET", text: Binding<String>(
+                    get: { item.itemResponse },
+                    set: { v in item.itemResponse = v; persistChange(for: item) }
+                ))
+            }
+            LabeledContent("Challenge Style:") {
+                HStack(spacing: 8) {
+                    ColorPicker("", selection: colorBinding(item, \.challengeColorHex), supportsOpacity: false)
+                        .labelsHidden()
+                    Button("Default") {
+                        item.challengeColorHex = ""
+                        persistChange(for: item)
+                    }
+                    .disabled(item.challengeColorHex.isEmpty)
+                    Toggle("Bold", isOn: Binding<Bool>(
+                        get: { item.challengeBold },
+                        set: { v in item.challengeBold = v; persistChange(for: item) }
+                    ))
+                }
+            }
+            LabeledContent("Response Style:") {
+                HStack(spacing: 8) {
+                    ColorPicker("", selection: colorBinding(item, \.responseColorHex), supportsOpacity: false)
+                        .labelsHidden()
+                    Button("Default") {
+                        item.responseColorHex = ""
+                        persistChange(for: item)
+                    }
+                    .disabled(item.responseColorHex.isEmpty)
+                    Toggle("Bold", isOn: Binding<Bool>(
+                        get: { item.responseBold },
+                        set: { v in item.responseBold = v; persistChange(for: item) }
+                    ))
+                }
             }
         }
     }

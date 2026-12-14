@@ -6,6 +6,7 @@ struct InsuranceExpirationsDetailView: View {
     let recurringCosts: [DashboardView.RecurringCost]
     let formatDate: (Date) -> String
     let formatCurrency: (Double) -> String
+    var onRenewed: () -> Void = {}
 
     private var monthlyTotal: Double { recurringCosts.reduce(0) { $0 + $1.monthlyCost } }
     private var annualTotal:  Double { monthlyTotal * 12 }
@@ -87,25 +88,7 @@ struct InsuranceExpirationsDetailView: View {
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(alerts) { alert in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("\(alert.year) \(alert.vehicleName)")
-                                        .font(.subheadline).bold()
-                                    Text("Expires: \(formatDate(alert.expiration))")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                HStack(spacing: 6) {
-                                    if alert.daysRemaining <= 30 {
-                                        Image(systemName: "exclamationmark.circle.fill")
-                                            .foregroundStyle(.red)
-                                    }
-                                    Text("\(alert.daysRemaining) days")
-                                        .font(.caption.monospacedDigit())
-                                        .foregroundStyle(alert.daysRemaining <= 30 ? .red : (alert.daysRemaining <= 60 ? .orange : .yellow))
-                                }
-                            }
+                            InsuranceAlertRow(alert: alert, formatDate: formatDate, onRenewed: onRenewed)
                             .padding(.vertical, 8)
                             if alert.id != alerts.last?.id {
                                 Divider()

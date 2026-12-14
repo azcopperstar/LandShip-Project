@@ -25,6 +25,8 @@ class Settings1 {
 	var unitWidth: String = ""
 	var unitHeight: String = ""
 	var unitWheelBase: String = ""
+	/// Fuel tank "stick" depth reading (in/cm/mm). Empty falls back to inches.
+	var unitDepth: String = ""
 
 	var fluidChk_engineOil: Bool = true
 	var fluidChk_engineCoolant: Bool = true
@@ -36,6 +38,7 @@ class Settings1 {
 	var fluidChk_frontAxle: Bool = true
 	var fluidChk_fuelWaterSep: Bool = true
 	var fluidChk_airWaterBleed: Bool = true
+	var fluidChk_fuelStick: Bool = true
 
 	// Fluid Checks sheet configuration (aviation vertical) — which AviationFluidCheckItem
 	// entries appear in the Fluid Checks popup. Land uses the fluidChk_* Bools above instead.

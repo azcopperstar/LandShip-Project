@@ -146,6 +146,7 @@ struct EditFuelLog: View {
 	@State private var airSystemWaterBleedChecked: Bool = false
 	/// Aviation/marine fluid checks — see FluidCheckList in 11 Enums.swift. Unused on land.
 	@State private var checkedFluidItems: Set<String> = []
+	@State private var stickDepth: [Float] = StickDepths.empty
 	@State private var fuelLevelStart1: Float = 0.0
 	@State private var fuelLevelEnd1: Float = 0.0
 	@State private var fuelLevelStartFraction: String = ""
@@ -188,6 +189,12 @@ struct EditFuelLog: View {
 	@State private var fuelTank6Added: Float = 0.0
 	@State private var fuelPrice: Float = 0.0
 	@State private var fuelCost: Float = 0.0
+	// Fleet card discount — see FuelLog1.fleetCardName / fleetDiscountPrice.
+	@State private var fleetCardName: String = ""
+	@State private var fleetDiscountPrice: Float = 0.0
+	@State private var fleetCardChoices: [String] = FleetCards.defaults
+	@State private var totalDiscountCost: Float = 0.0
+	@State private var totalFleetSavings: Float = 0.0
 	@State private var fuelType: String = ""
 	@State private var image1: Data?
 	@State private var image2: Data?
@@ -332,6 +339,7 @@ struct EditFuelLog: View {
 		self._fuelWaterSeparatorChecked = State.init(initialValue: dataSet.fuelWaterSeparatorChecked)
 		self._airSystemWaterBleedChecked = State.init(initialValue: dataSet.airSystemWaterBleedChecked)
 		self._checkedFluidItems = State.init(initialValue: FluidCheckList.unpack(dataSet.checkedFluidItemsPacked))
+		self._stickDepth = State.init(initialValue: StickDepths.unpack(dataSet.fuelStickDepthsPacked))
 		self._fuelLevelStart1 = State.init(initialValue: dataSet.fuelLevelStart1)
 		self._fuelLevelEnd1 = State.init(initialValue: dataSet.fuelLevelEnd1)
 		self._fuelLevelStartFraction = State.init(initialValue: dataSet.fuelLevelStartFraction)
@@ -368,6 +376,8 @@ struct EditFuelLog: View {
 		self._fuelTank6Added = State.init(initialValue: dataSet.fuelTank6Added)
 		self._fuelPrice = State.init(initialValue: dataSet.fuelPrice)
 		self._fuelCost = State.init(initialValue: dataSet.fuelCost)
+		self._fleetCardName = State.init(initialValue: dataSet.fleetCardName)
+		self._fleetDiscountPrice = State.init(initialValue: dataSet.fleetDiscountPrice)
 		self._fuelType = State.init(initialValue: dataSet.fuelType)
 		self._image1 = State.init(initialValue: dataSet.image1)
 		self._image2 = State.init(initialValue: dataSet.image2)
@@ -444,7 +454,7 @@ struct EditFuelLog: View {
 						
 						HStack{LabelDataPicker_DateTime(label: Vertical.current.id == .aviation ? "Departure Time               " : "Exit Time                    ", data: $fuelExitTime, notEarlierThan: fuelDateTime)}
 
-						HStack{LabelDataTextview(label: "Log Name", data: $logName)}
+						HStack{LabelDataTextview(label: "Log Name", data: $logName, capitalizeWords: true)}
 						
 						HStack{LabelLocationTextview(label: "Location", data: $location)}
 						
@@ -535,15 +545,18 @@ struct EditFuelLog: View {
 										computeFuelStats()
 									}
 							}
-							LabelDataTextview_Numberpad_Currency(label: "Price/\(unit(UnitIndex.fuel))", data: $fuelPrice, fixedWidth: true)
+							LabelDataTextview_Numberpad_Currency(label: "Pump Price/\(unit(UnitIndex.fuel))", data: $fuelPrice, fixedWidth: true)
 								// Maintain total cost and dependent stats as price changes.
 								.onChange(of: fuelPrice) {_, _ in
 									fuelCost = fuelPrice * fuelAdded
 									computeFuelStats()
 								}
 						}
-						HStack{
-							LabelDataCurrency(label: "Cost", data: fuelPrice * fuelAdded, unit: "")
+						FleetCardFields(card: $fleetCardName, discountPrice: $fleetDiscountPrice, choices: fleetCardChoices, pumpPrice: fuelPrice, quantity: fuelAdded, unitLabel: unit(UnitIndex.fuel))
+						if fleetCardName.isEmpty {
+							HStack{
+								LabelDataCurrency(label: "Cost", data: fuelPrice * fuelAdded, unit: "")
+							}
 						}
 						if vehicleFuelTankCount <= 1 {
 							HStack{
@@ -625,7 +638,10 @@ struct EditFuelLog: View {
 									rearAxleChecked: $rearAxleChecked,
 									frontAxleChecked: $frontAxleChecked,
 									fuelWaterSeparatorChecked: $fuelWaterSeparatorChecked,
-									airSystemWaterBleedChecked: $airSystemWaterBleedChecked
+									airSystemWaterBleedChecked: $airSystemWaterBleedChecked,
+									checkedItems: $checkedFluidItems,
+									stickDepths: $stickDepth,
+										stickTanks: selectedVehicle?.stickTanks ?? []
 								)
 							} else {
 								FluidCheckSheet(checkedItems: $checkedFluidItems)
@@ -808,6 +824,7 @@ struct EditFuelLog: View {
 
 			.onAppear {
 				loadUnitsIfNeeded()
+				fleetCardChoices = FleetCards.choices(in: modelContext, including: fleetCardName)
 				// Seed vehicle picker from existing vehicleId
 				if selectedVehicle == nil, !vehicleId.isEmpty {
 					let name = vehicleId
@@ -949,8 +966,20 @@ struct EditFuelLog: View {
 							}
 						}
 						HStack{LabelDataNumber(label: "Fuel Added (\(unit(UnitIndex.fuel)))", data: dataSet.fuelAdded, fractionalLength: 1)}
-						HStack{LabelDataCurrency(label: "Price/\(unit(UnitIndex.fuel))", data: dataSet.fuelPrice, unit: "")}
-						HStack{LabelDataCurrency(label: "Cost", data: dataSet.fuelCost, unit: "")}
+						HStack{LabelDataCurrency(label: "Pump Price/\(unit(UnitIndex.fuel))", data: dataSet.fuelPrice, unit: "")}
+						if dataSet.fleetCardName.isEmpty {
+							HStack{LabelDataCurrency(label: "Cost", data: dataSet.fuelCost, unit: "")}
+						} else {
+							HStack{LabelDataText(label: "Fleet Card", data: dataSet.fleetCardName)}
+							if dataSet.hasFleetDiscount {
+								HStack{LabelDataCurrency(label: "Discount Price/\(unit(UnitIndex.fuel))", data: dataSet.fleetDiscountPrice, unit: "")}
+							}
+							HStack{LabelDataCurrency(label: "Pump Total", data: dataSet.fuelCost, unit: "")}
+							if dataSet.hasFleetDiscount {
+								HStack{LabelDataCurrency(label: "Discount Total", data: dataSet.fleetDiscountTotal, unit: "")}
+								HStack{LabelDataCurrency(label: "Savings", data: dataSet.fleetSavings, unit: "")}
+							}
+						}
 					}
 				}
 
@@ -1016,12 +1045,18 @@ struct EditFuelLog: View {
 						("Air System Water Bleed", dataSet.airSystemWaterBleedChecked)
 					].filter { $0.1 }.map { $0.0 }
 					: FluidCheckList.currentLabels.filter { FluidCheckList.unpack(dataSet.checkedFluidItemsPacked).contains($0) }
-				if !checkedFluidNames.isEmpty {
+				// Land stick check gets its own row so multi-tank readings stack on separate lines.
+				let stickChecked = Vertical.current.id == .land && FluidCheckList.unpack(dataSet.checkedFluidItemsPacked).contains(FluidCheckList.landFuelStick)
+				let stickSummary = stickChecked ? FluidCheckList.stickSummary(depths: StickDepths.unpack(dataSet.fuelStickDepthsPacked), tanks: selectedVehicle?.stickTanks ?? [], depthUnit: unit(UnitIndex.depth), fuelUnit: unit(UnitIndex.fuel)) : ""
+				if !checkedFluidNames.isEmpty || stickChecked {
 					CardView {
 						VStack {
 							SectionText(label: "FLUID CHECKS")
 							ForEach(checkedFluidNames, id: \.self) { name in
 								HStack { LabelDataText(label: name, data: "Checked") }
+							}
+							if stickChecked {
+								HStack { LabelDataText(label: "Fuel Tank Stick", data: stickSummary.isEmpty ? "Checked" : stickSummary) }
 							}
 						}
 					}
@@ -1040,19 +1075,24 @@ struct EditFuelLog: View {
 
 						// Since last fill-up
 						if hasPreviousFill {
-							// New rows: previous odometer and date
-							if let lastDate = lastFillDate {
-								HStack{LabelDataText(label: "Previous Date", data: "\(functions.formatDate_DDMMMyy_HHmm(date: lastDate))")}
-								HStack{LabelDataText(label: "Days Since Previous", data: "\(daysSinceLast)")}
+							StatsBox(title: "SINCE PREVIOUS FILL", color: Color.blue) {
+								if let lastDate = lastFillDate {
+									HStack{LabelDataText(label: "Previous Date", data: "\(functions.formatDate_DDMMMyy_HHmm(date: lastDate))")}
+									HStack{LabelDataText(label: "Days Since Previous", data: "\(daysSinceLast)")}
+								}
+								HStack{LabelDataText(label: "Current Odometer", data: "\(dataSet.odometer)")}
+								HStack{LabelDataText(label: "Previous Odometer", data: "\(lastFillOdometer)")}
+								HStack{LabelDataText(label: "Distance (\(unit(UnitIndex.distance)))", data: "\(distanceSinceLast)")}
 							}
-							HStack{LabelDataText(label: "Current Odometer", data: "\(dataSet.odometer)")}
-							HStack{LabelDataText(label: "Previous Odometer", data: "\(lastFillOdometer)")}
-							HStack{LabelDataText(label: "Distance (\(unit(UnitIndex.distance)))", data: "\(distanceSinceLast)")}
-							HStack{LabelDataNumber(label: "Fuel Used (\(unit(UnitIndex.fuel)))", data: dataSet.fuelAdded, fractionalLength: 1)}
-							let ecoSince = fuelEconomySince
-							HStack{LabelDataText(label: "Fuel Economy (\(unit(UnitIndex.distance))/\(unit(UnitIndex.fuel)))", data: "\(ecoSince.formatted(.number.precision(.fractionLength(1))))")}
-							HStack{LabelDataCurrency(label: "Cost per \(unit(UnitIndex.distance))", data: costPerDistanceSince, unit: "")}
-							HStack{LabelDataCurrency(label: "Price Change", data: priceChangePerUnit, unit: "")}
+							StatsBox(title: "FUEL", color: Color.orange) {
+								HStack{LabelDataNumber(label: "Fuel Used (\(unit(UnitIndex.fuel)))", data: dataSet.fuelAdded, fractionalLength: 1)}
+								let ecoSince = fuelEconomySince
+								HStack{LabelDataText(label: "Fuel Economy (\(unit(UnitIndex.distance))/\(unit(UnitIndex.fuel)))", data: "\(ecoSince.formatted(.number.precision(.fractionLength(1))))")}
+							}
+							StatsBox(title: "COST", color: Color.green) {
+								HStack{LabelDataCurrency(label: "Cost per \(unit(UnitIndex.distance))", data: costPerDistanceSince, unit: "")}
+								HStack{LabelDataCurrency(label: "Price Change", data: priceChangePerUnit, unit: "")}
+							}
 							if !fuelStatsFlags.isEmpty {
 								Text(flagsDescription(fuelStatsFlags))
 									.font(.caption)
@@ -1060,10 +1100,12 @@ struct EditFuelLog: View {
 									.frame(maxWidth: .infinity, alignment: .leading)
 							}
 						} else {
-							HStack{LabelDataText(label: "Distance", data: "N/A")}
-							HStack{LabelDataNumber(label: "Fuel Used (\(unit(UnitIndex.fuel)))", data: dataSet.fuelAdded, fractionalLength: 1)}
-							let ecoSince = dataSet.fuelAdded > 0 ? 0.0 : 0.0
-							HStack{LabelDataText(label: "Fuel Economy \(unit(UnitIndex.distance))/\(unit(UnitIndex.fuel))", data: "\(ecoSince.formatted(.number.precision(.fractionLength(1))))")}
+							StatsBox(title: "FUEL", color: Color.orange) {
+								HStack{LabelDataText(label: "Distance", data: "N/A")}
+								HStack{LabelDataNumber(label: "Fuel Used (\(unit(UnitIndex.fuel)))", data: dataSet.fuelAdded, fractionalLength: 1)}
+								let ecoSince = dataSet.fuelAdded > 0 ? 0.0 : 0.0
+								HStack{LabelDataText(label: "Fuel Economy \(unit(UnitIndex.distance))/\(unit(UnitIndex.fuel))", data: "\(ecoSince.formatted(.number.precision(.fractionLength(1))))")}
+							}
 						}
 
 						// Totals up to this record for this vehicle
@@ -1072,16 +1114,28 @@ struct EditFuelLog: View {
 							.font(.caption)
 							.foregroundStyle(.secondary)
 							.frame(maxWidth: .infinity, alignment: .center)
-						HStack{LabelDataText(label: "Distance (\(unit(UnitIndex.distance)))", data: "\(max(0,totalDistance))")}
-						HStack{LabelDataNumber(label: "Fuel (\(unit(UnitIndex.fuel)))", data: totalFuel, fractionalLength: 1)}
-						let avgEco = avgEconomy
-						HStack{LabelDataText(label: "Average \(unit(UnitIndex.distance))/\(unit(UnitIndex.fuel))", data: "\(avgEco.formatted(.number.precision(.fractionLength(1))))")}
-						HStack{LabelDataCurrency(label: "Fuel Cost", data: totalCost, unit: "")}
-						HStack{LabelDataCurrency(label: "Avg Price/\(unit(UnitIndex.fuel))", data: avgPricePerUnit, unit: "")}
+						StatsBox(title: "DISTANCE", color: Color.blue) {
+							HStack{LabelDataText(label: "Distance (\(unit(UnitIndex.distance)))", data: "\(max(0,totalDistance))")}
+						}
+						StatsBox(title: "FUEL", color: Color.orange) {
+							HStack{LabelDataNumber(label: "Fuel (\(unit(UnitIndex.fuel)))", data: totalFuel, fractionalLength: 1)}
+							let avgEco = avgEconomy
+							HStack{LabelDataText(label: "Average \(unit(UnitIndex.distance))/\(unit(UnitIndex.fuel))", data: "\(avgEco.formatted(.number.precision(.fractionLength(1))))")}
+						}
+						StatsBox(title: "COST", color: Color.green) {
+							HStack{LabelDataCurrency(label: "Fuel Cost", data: totalCost, unit: "")}
+							if totalFleetSavings > 0 {
+								HStack{LabelDataCurrency(label: "Discount Fuel Cost", data: totalCost - totalFleetSavings, unit: "")}
+								HStack{LabelDataCurrency(label: "Fleet Card Savings", data: totalFleetSavings, unit: "")}
+							}
+							HStack{LabelDataCurrency(label: "Avg Price/\(unit(UnitIndex.fuel))", data: avgPricePerUnit, unit: "")}
+						}
 						if isDieselFamilyFuelType(dataSet.fuelType) {
-							HStack{LabelDataNumber(label: "DEF Total (\(unit(UnitIndex.def)))", data: totalDEFAdded, fractionalLength: 1)}
-							HStack{LabelDataCurrency(label: "DEF Cost", data: totalDEFCost, unit: "")}
-							HStack{LabelDataCurrency(label: "Avg DEF Price/\(unit(UnitIndex.def))", data: avgDEFPrice, unit: "")}
+							StatsBox(title: "DEF", color: Color.gray) {
+								HStack{LabelDataNumber(label: "DEF Total (\(unit(UnitIndex.def)))", data: totalDEFAdded, fractionalLength: 1)}
+								HStack{LabelDataCurrency(label: "DEF Cost", data: totalDEFCost, unit: "")}
+								HStack{LabelDataCurrency(label: "Avg DEF Price/\(unit(UnitIndex.def))", data: avgDEFPrice, unit: "")}
+							}
 						}
 					}
 				}
@@ -1274,6 +1328,7 @@ struct EditFuelLog: View {
 			}
 			.onAppear {
 				loadUnitsIfNeeded()
+				fleetCardChoices = FleetCards.choices(in: modelContext, including: fleetCardName)
 				refreshVehicleDetails()
 				computeFuelStats()
 			}
@@ -1573,6 +1628,7 @@ struct EditFuelLog: View {
 		fuelWaterSeparatorChecked = dataSet.fuelWaterSeparatorChecked
 		airSystemWaterBleedChecked = dataSet.airSystemWaterBleedChecked
 		checkedFluidItems = FluidCheckList.unpack(dataSet.checkedFluidItemsPacked)
+		stickDepth = StickDepths.unpack(dataSet.fuelStickDepthsPacked)
 		fuelLevelStart1 = dataSet.fuelLevelStart1
 		fuelLevelEnd1 = dataSet.fuelLevelEnd1
 		fuelLevelStartFraction = dataSet.fuelLevelStartFraction
@@ -1609,6 +1665,8 @@ struct EditFuelLog: View {
 		fuelTank6Added = dataSet.fuelTank6Added
 		fuelPrice = dataSet.fuelPrice
 		fuelCost = dataSet.fuelCost
+		fleetCardName = dataSet.fleetCardName
+		fleetDiscountPrice = dataSet.fleetDiscountPrice
 		fuelType = dataSet.fuelType
 		image1 = dataSet.image1
 		image2 = dataSet.image2
@@ -1639,7 +1697,7 @@ struct EditFuelLog: View {
 		if Vertical.current.id == .land {
 			done = [oilChecked, engineCoolantChecked, secondaryCoolantChecked, powerSteeringChecked,
 				 brakeFluidChecked, transmissionFluidChecked, rearAxleChecked, frontAxleChecked,
-				 fuelWaterSeparatorChecked, airSystemWaterBleedChecked].filter { $0 }.count
+				 fuelWaterSeparatorChecked, airSystemWaterBleedChecked].filter { $0 }.count + (checkedFluidItems.contains(FluidCheckList.landFuelStick) ? 1 : 0)
 		} else {
 			done = checkedFluidItems.count
 		}
@@ -1779,6 +1837,8 @@ struct EditFuelLog: View {
 				totalDistance = 0
 				totalFuel = 0
 				totalCost = 0
+				totalDiscountCost = 0
+				totalFleetSavings = 0
 				avgEconomy = 0
 				avgPricePerUnit = 0
 				return
@@ -1792,6 +1852,8 @@ struct EditFuelLog: View {
 			// Totals (fuel and cost) up to this record - only from records with fuelAdded > 0
 			totalFuel = logsUpTo.reduce(0) { $0 + $1.fuelAdded }
 			totalCost = logsUpTo.reduce(0) { $0 + $1.fuelCost }
+			totalDiscountCost = logsUpTo.reduce(0) { $0 + $1.fleetDiscountTotal }
+			totalFleetSavings = logsUpTo.reduce(0) { $0 + $1.fleetSavings }
 
 			// Averages based on totals up to this record
 			avgEconomy = totalFuel > 0 ? Float(totalDistance) / totalFuel : 0.0
@@ -1802,6 +1864,8 @@ struct EditFuelLog: View {
 			totalDistance = 0
 			totalFuel = 0
 			totalCost = 0
+			totalDiscountCost = 0
+			totalFleetSavings = 0
 			avgEconomy = 0
 			avgPricePerUnit = 0
 		}
@@ -1818,6 +1882,8 @@ struct EditFuelLog: View {
 		totalDistance = 0
 		totalFuel = 0
 		totalCost = 0
+		totalDiscountCost = 0
+		totalFleetSavings = 0
 		avgEconomy = 0
 		avgPricePerUnit = 0
 		totalDEFAdded = 0
@@ -1990,6 +2056,7 @@ struct EditFuelLog: View {
 		// Re-sorted into catalog declaration order so Set iteration order never leaks into
 		// storage — mirrors FuelTypesConfigView.save(). `[]` on land, which doesn't use this.
 		dataSet.checkedFluidItemsPacked = FluidCheckList.pack(FluidCheckList.currentLabels.filter { checkedFluidItems.contains($0) })
+		dataSet.fuelStickDepthsPacked = checkedFluidItems.contains(FluidCheckList.landFuelStick) ? StickDepths.pack(stickDepth) : ""
 		dataSet.fuelLevelStart1 = fuelLevelStart1
 		dataSet.fuelLevelEnd1 = fuelLevelEnd1
 		dataSet.fuelLevelStartFraction = fuelLevelStartFraction
@@ -2026,6 +2093,8 @@ struct EditFuelLog: View {
 		dataSet.fuelTank6Added = fuelTank6Added
 		dataSet.fuelPrice = fuelPrice
 		dataSet.fuelCost = fuelCost
+		dataSet.fleetCardName = fleetCardName.trimmingCharacters(in: .whitespacesAndNewlines)
+		dataSet.fleetDiscountPrice = fleetCardName.isEmpty ? 0 : fleetDiscountPrice
 		dataSet.fuelType = fuelType
 		dataSet.inactive = inactive
 		dataSet.image1 = image1

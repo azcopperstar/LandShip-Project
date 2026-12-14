@@ -68,7 +68,7 @@ struct TripGroupsDetailView: View {
                         icon: "fuelpump.fill",
                         color: .orange,
                         title: "Fuel Added",
-                        value: String(format: "%.1f \(fuelUnit)", group.totalFuelAdded)
+                        value: "\(localizedDecimal(group.totalFuelAdded, 1)) \(fuelUnit)"
                     )
                 }
 
@@ -77,7 +77,25 @@ struct TripGroupsDetailView: View {
                         icon: "flame.fill",
                         color: .red,
                         title: "Fuel Used",
-                        value: String(format: "%.1f \(fuelUnit)", group.totalFuelConsumed)
+                        value: "\(localizedDecimal(group.totalFuelConsumed, 1)) \(fuelUnit)"
+                    )
+                }
+
+                if group.totalOvernightNights > 0 {
+                    statCell(
+                        icon: "bed.double.fill",
+                        color: .purple,
+                        title: "Overnight Nights",
+                        value: "\(group.totalOvernightNights)"
+                    )
+                }
+
+                if group.totalOvernightCost > 0 {
+                    statCell(
+                        icon: "dollarsign.circle.fill",
+                        color: .mint,
+                        title: "Overnight Cost",
+                        value: group.totalOvernightCost.formatted(.currency(code: AppCurrency.code))
                     )
                 }
 

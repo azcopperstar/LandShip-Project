@@ -72,9 +72,9 @@ struct EditSeaServiceEntry: View {
 							.textLabelModified()
 					}
 					if selectedVehicle == nil {
-						HStack { LabelDataTextview(label: "Vessel (not in fleet)", data: $vesselIdentifier) }
+						HStack { LabelDataTextview(label: "Vessel (not in fleet)", data: $vesselIdentifier, uppercase: true) }
 					}
-					HStack { LabelDataTextview(label: "Route", data: $routeDescription) }
+					HStack { LabelDataTextview(label: "Route", data: $routeDescription, capitalizeWords: true) }
 					HStack { LabelDataTextview(label: "Waters (Ocean/Near Coastal/Inland/Great Lakes)", data: $watersType) }
 					HStack { LabelDataTextview(label: "Capacity Served (Master/Mate/OICNW/etc.)", data: $capacityServed) }
 				}

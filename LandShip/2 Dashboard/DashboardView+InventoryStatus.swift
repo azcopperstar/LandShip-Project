@@ -30,7 +30,7 @@ extension DashboardView {
 		let fd = FetchDescriptor<MxParts1>(predicate: #Predicate<MxParts1> { $0.inventoryTracked == true })
 		do {
 			let parts = try modelContext.fetch(fd)
-			let scoped = parts.filter { $0.vehicleId.isEmpty || includesVehicle($0.vehicleId) }
+			let scoped = parts.filter { $0.vehicleId.isEmpty || includesVehicle($0.vehicleId) || $0.assignedVehicleNames.contains(where: includesVehicle) }
 
 			// Resolve each part's supplier (by name, the app's usual linking convention) once,
 			// so a reorder alert can offer a direct link to that supplier's website.
@@ -43,7 +43,7 @@ extension DashboardView {
 				let vendor = vendorsByName[p.partSupplier]
 				return InventoryAlert(
 					partName: p.partName,
-					vehicleId: p.vehicleId,
+					vehicleId: p.assignedVehicleNames.count > 1 ? p.vehicleAssignmentSummary : p.vehicleId,
 					quantityOnHand: p.inventoryQuantityOnHand,
 					reorderPoint: p.inventoryReorderPoint,
 					reorderQuantity: p.inventoryReorderQuantity,

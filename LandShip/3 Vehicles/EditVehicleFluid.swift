@@ -94,7 +94,7 @@ struct EditVehicleFluid: View {
 							.frame(maxWidth: .infinity, alignment: .trailing)
 						}
 						if componentSelection == addNewComponentOption {
-							HStack { LabelDataTextview(label: "New Component Name", data: $customComponentText) }
+							HStack { LabelDataTextview(label: "New Component Name", data: $customComponentText, capitalizeWords: true) }
 						}
 						HStack {
 							Text("Fluid Type")
@@ -109,7 +109,7 @@ struct EditVehicleFluid: View {
 							.frame(maxWidth: .infinity, alignment: .trailing)
 						}
 						if fluidTypeSelection == addNewFluidTypeOption {
-							HStack { LabelDataTextview(label: "New Fluid Type", data: $customFluidTypeText) }
+							HStack { LabelDataTextview(label: "New Fluid Type", data: $customFluidTypeText, capitalizeWords: true) }
 						}
 						HStack {
 							Text("Brand / Part")
@@ -125,7 +125,7 @@ struct EditVehicleFluid: View {
 							.frame(maxWidth: .infinity, alignment: .trailing)
 						}
 						if brandSelection == addNewBrandOption {
-							HStack { LabelDataTextview(label: "New Brand / Part Name", data: $customBrandText) }
+							HStack { LabelDataTextview(label: "New Brand / Part Name", data: $customBrandText, capitalizeWords: true) }
 							if isNewUnsavedBrand {
 								Toggle("Save as a part for this vehicle", isOn: $saveNewBrandAsPart)
 							}
@@ -238,8 +238,9 @@ struct EditVehicleFluid: View {
 	/// Parts for this vehicle plus "All Vehicles" parts (stored as "All Vehicles" or unassigned).
 	private func loadBrandOptions() {
 		let id = vehicleId
+		let needle = MxParts1.vehicleMatchNeedle(id)
 		let descriptor = FetchDescriptor<MxParts1>(
-			predicate: #Predicate<MxParts1> { $0.vehicleId == id || $0.vehicleId == "All Vehicles" || $0.vehicleId == "" },
+			predicate: #Predicate<MxParts1> { $0.vehicleId == id || $0.vehicleId == "All Vehicles" || $0.vehicleId == "" || $0.additionalVehicleIds.contains(needle) },
 			sortBy: [SortDescriptor(\.partName)]
 		)
 		let parts = (try? modelContext.fetch(descriptor)) ?? []

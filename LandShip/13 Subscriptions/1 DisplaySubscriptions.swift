@@ -285,7 +285,7 @@ struct DisplaySubscriptions: View {
 														}
 														Spacer()
 														VStack(alignment: .trailing, spacing: 1) {
-															Text(record.itemCost.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD")))
+															Text(record.itemCost.formatted(.currency(code: AppCurrency.code)))
 																.font(.footnote)
 																.foregroundStyle(.secondary)
 																.monospacedDigit()
@@ -322,7 +322,7 @@ struct DisplaySubscriptions: View {
 									HStack {
 										Text(vehicleKey)
 										Spacer()
-										Text(subtotal.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD")))
+										Text(subtotal.formatted(.currency(code: AppCurrency.code)))
 											.monospacedDigit()
 											.foregroundStyle(.tertiary)
 									}
@@ -334,7 +334,7 @@ struct DisplaySubscriptions: View {
 										.font(.caption)
 										.fontWeight(.semibold)
 									Spacer()
-									Text(grandTotal.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD")))
+									Text(grandTotal.formatted(.currency(code: AppCurrency.code)))
 										.font(.caption)
 										.monospacedDigit()
 										.fontWeight(.semibold)
@@ -411,7 +411,7 @@ struct DisplaySubscriptions: View {
 													}
 													Spacer()
 													VStack(alignment: .trailing, spacing: 1) {
-														Text(record.itemCost.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD")))
+														Text(record.itemCost.formatted(.currency(code: AppCurrency.code)))
 															.font(.footnote)
 															.foregroundStyle(.secondary)
 															.monospacedDigit()
@@ -450,7 +450,7 @@ struct DisplaySubscriptions: View {
 										HStack {
 											Text(key)
 											Spacer()
-											Text(subtotal.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD")))
+											Text(subtotal.formatted(.currency(code: AppCurrency.code)))
 												.monospacedDigit()
 												.foregroundStyle(.tertiary)
 										}
@@ -461,7 +461,7 @@ struct DisplaySubscriptions: View {
 											HStack {
 												Text("  • \(subKey)")
 												Spacer()
-												Text(sub.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD")))
+												Text(sub.formatted(.currency(code: AppCurrency.code)))
 													.monospacedDigit()
 													.foregroundStyle(.tertiary)
 											}
@@ -477,7 +477,7 @@ struct DisplaySubscriptions: View {
 										.font(.caption)
 										.fontWeight(.semibold)
 									Spacer()
-									Text(grandTotal.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD")))
+									Text(grandTotal.formatted(.currency(code: AppCurrency.code)))
 										.font(.caption)
 										.monospacedDigit()
 										.fontWeight(.semibold)

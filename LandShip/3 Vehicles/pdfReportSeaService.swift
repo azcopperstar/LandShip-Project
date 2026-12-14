@@ -160,7 +160,7 @@ struct pdfReportSeaService: View {
 	}
 
 	private func numberString(_ value: Float) -> String? {
-		value != 0 ? String(format: "%.1f", value) : nil
+		value != 0 ? localizedDecimal(value, 1) : nil
 	}
 
 	func generatePDFWithTable() -> Data? {

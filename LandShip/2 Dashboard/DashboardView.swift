@@ -420,6 +420,7 @@ struct DashboardView: View {
 			FleetSnapshotDetailView(
 				fleetSnapshot: fleetSnapshot,
 				distanceUnit: unit(UnitIndex.distance),
+				fuelUnit: unit(UnitIndex.fuel),
 				cost: costSnapshot,
 				formatCurrency: { functions.formatCurrency(dollars: Float($0)) },
 				onTapRange: { title, details in
@@ -437,6 +438,7 @@ struct DashboardView: View {
 			FleetSnapshotCard(
 				fleetSnapshot: fleetSnapshot,
 				distanceUnit: unit(UnitIndex.distance),
+				fuelUnit: unit(UnitIndex.fuel),
 				cost: costSnapshot,
 				formatCurrency: { functions.formatCurrency(dollars: Float($0)) },
 				onTapRange: { title, details in
@@ -460,14 +462,16 @@ struct DashboardView: View {
 				alerts: insuranceAlerts,
 				recurringCosts: recurringCosts,
 				formatDate: { functions.formatDate_DDMMMyy(date: $0) },
-				formatCurrency: { functions.formatCurrency(dollars: Float($0)) }
+				formatCurrency: { functions.formatCurrency(dollars: Float($0)) },
+				onRenewed: { computeInsuranceAlerts() }
 			)
 		} label: {
 			InsuranceExpirationsCard(
 				alerts: insuranceAlerts,
 				recurringCosts: recurringCosts,
 				formatDate: { functions.formatDate_DDMMMyy(date: $0) },
-				formatCurrency: { functions.formatCurrency(dollars: Float($0)) }
+				formatCurrency: { functions.formatCurrency(dollars: Float($0)) },
+				onRenewed: { computeInsuranceAlerts() }
 			)
 		}
 		.buttonStyle(.plain)

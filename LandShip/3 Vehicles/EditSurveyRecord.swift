@@ -48,7 +48,7 @@ struct EditSurveyRecord: View {
 					VStack {
 						SectionText(label: "SURVEY DETAILS")
 						HStack { LabelDataPicker_Date(label: "Survey Date", data: $surveyDate) }
-						HStack { LabelDataTextview(label: "Surveyor", data: $surveyorName) }
+						HStack { LabelDataTextview(label: "Surveyor", data: $surveyorName, capitalizeWords: true) }
 						HStack {
 							Text("Survey Type")
 								.textLabelModified()

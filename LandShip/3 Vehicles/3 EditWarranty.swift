@@ -50,8 +50,8 @@ struct EditWarranty: View {
 				CardView {
 					VStack {
 						SectionText(label: "WARRANTY DETAILS")
-						HStack { LabelDataTextview(label: "Warranty Name", data: $warrantyName) }
-						HStack { LabelDataTextview(label: "Provider", data: $warrantyProvider) }
+						HStack { LabelDataTextview(label: "Warranty Name", data: $warrantyName, capitalizeWords: true) }
+						HStack { LabelDataTextview(label: "Provider", data: $warrantyProvider, capitalizeWords: true) }
 						HStack {
 							Text("Component Type")
 								.textLabelModified()

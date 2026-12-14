@@ -53,8 +53,8 @@ struct EditPartCommercial: View {
 				CardView {
 					VStack {
 						SectionText(label: "PURCHASE")
-						HStack{LabelDataTextview(label: "PO Number", data: $poNumber)}
-						HStack{LabelDataTextview(label: "Invoice Number", data: $invoiceNumber)}
+						HStack{LabelDataTextview(label: "PO Number", data: $poNumber, uppercase: true)}
+						HStack{LabelDataTextview(label: "Invoice Number", data: $invoiceNumber, uppercase: true)}
 					}
 				}
 

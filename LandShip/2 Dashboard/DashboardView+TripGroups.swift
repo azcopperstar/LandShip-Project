@@ -14,6 +14,8 @@ extension DashboardView {
         let earliestDate: Date
         let latestDate: Date
         let vehicleCount: Int
+        let totalOvernightNights: Int
+        let totalOvernightCost: Float
     }
 
     func computeTripGroups() {
@@ -39,6 +41,9 @@ extension DashboardView {
             let latestDate = groupTrips.map { $0.tripDateTimeEnd }.max() ?? Date()
             let vehicleCount = Set(groupTrips.map { $0.vehicleId }).filter { !$0.isEmpty }.count
 
+            let totalOvernightNights = groupTrips.reduce(0) { $0 + $1.overnightNights }
+            let totalOvernightCost = groupTrips.reduce(Float(0)) { $0 + Float($1.overnightNights) * $1.overnightCostPerNight }
+
             return TripGroupSummary(
                 groupName: name,
                 tripCount: groupTrips.count,
@@ -47,7 +52,9 @@ extension DashboardView {
                 totalFuelConsumed: totalFuelConsumed,
                 earliestDate: earliestDate,
                 latestDate: latestDate,
-                vehicleCount: vehicleCount
+                vehicleCount: vehicleCount,
+                totalOvernightNights: totalOvernightNights,
+                totalOvernightCost: totalOvernightCost
             )
         }
         .sorted { $0.latestDate > $1.latestDate }
@@ -135,8 +142,16 @@ private struct TripGroupCardRow: View {
                 }
                 if group.totalFuelAdded > 0 {
                     Label(
-                        String(format: "%.1f \(fuelUnit)", group.totalFuelAdded),
+                        "\(localizedDecimal(group.totalFuelAdded, 1)) \(fuelUnit)",
                         systemImage: "fuelpump.fill"
+                    )
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                }
+                if group.totalOvernightNights > 0 {
+                    Label(
+                        "\(group.totalOvernightNights) night\(group.totalOvernightNights == 1 ? "" : "s")" + (group.totalOvernightCost > 0 ? " · \(group.totalOvernightCost.formatted(.currency(code: AppCurrency.code)))" : ""),
+                        systemImage: "bed.double.fill"
                     )
                     .font(.caption2)
                     .foregroundStyle(.secondary)

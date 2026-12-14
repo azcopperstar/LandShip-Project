@@ -19,6 +19,9 @@ class ServiceRecords1 {
 		var mxDate: Date = Date()
 		var vehicleId: String = ""
 		var Miles: Int = 0
+		// Virtual odometer snapshot at this service (0 = not recorded); used by items that
+		// track the virtual odometer.
+		var milesVirtual: Int = 0
 		var engHours: Float = 0
 		// Cycle snapshot at this maintenance event (AeroTrax) — the analogue of engHours,
 		// not a feeder into Vehicle8's cycle count (see Vehicle8.cyclesAtEntry).
@@ -81,6 +84,10 @@ class ServiceRecords1 {
 	var image5: Data?
 	var image5Description: String = ""
 	var additionsLinkId: String = ""
+	// Owner key for RecordAttachment. Service records share names (mxName is the service
+	// item), so this is a per-record UUID assigned lazily when the first attachment is added;
+	// empty means no attachments have ever been added.
+	var attachmentKey: String = ""
 	// Embedded sub service items: additional MxItems3 picked for the same visit.
 	// Description/laborCost are one-time snapshots taken when picked, independent of
 	// later edits to the source MxItems3 template.

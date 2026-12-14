@@ -273,8 +273,8 @@ struct pdfReportAdditions: View {
 		var groups: [PDFFieldGroup] = []
 		if let cost = fieldGroup(nil, [
 			("Cost", item.itemCost != 0 ? functions.formatCurrency(dollars: item.itemCost) : nil),
-			("Miles", item.miles != 0 ? NumberFormatter.localizedString(from: NSNumber(value: item.miles), number: .decimal) : nil),
-			("Engine Hours", item.engHours != 0 ? String(format: "%.1f hrs", item.engHours) : nil)
+			(functions.distanceName(PrefsFunctions().loadSettings(context: modelContext)?.unitDistance ?? ""), item.miles != 0 ? NumberFormatter.localizedString(from: NSNumber(value: item.miles), number: .decimal) : nil),
+			("Engine Hours", item.engHours != 0 ? "\(localizedDecimal(item.engHours, 1)) hrs" : nil)
 		]) {
 			groups.append(cost)
 		}

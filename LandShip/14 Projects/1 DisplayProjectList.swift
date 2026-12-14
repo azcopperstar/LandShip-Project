@@ -591,12 +591,7 @@ struct DisplayProjectList: View {
 	}
 	
 	private func formatCurrency(_ value: Float) -> String {
-		let formatter = NumberFormatter()
-		formatter.numberStyle = .currency
-		formatter.currencySymbol = "$"
-		formatter.minimumFractionDigits = 2
-		formatter.maximumFractionDigits = 2
-		return formatter.string(from: NSNumber(value: value)) ?? "$0.00"
+		Double(value).formatted(.currency(code: AppCurrency.code))
 	}
 	
 	// MARK: - Tips View

@@ -183,8 +183,9 @@ struct pdfReportPartsCompliance: View {
 			descriptor = FetchDescriptor(sortBy: [SortDescriptor(\.vehicleId), SortDescriptor(\.partName)])
 		} else {
 			let vehicleId = scope
+			let needle = MxParts1.vehicleMatchNeedle(vehicleId)
 			descriptor = FetchDescriptor(
-				predicate: #Predicate<MxParts1> { $0.vehicleId == vehicleId },
+				predicate: #Predicate<MxParts1> { $0.vehicleId == vehicleId || $0.additionalVehicleIds.contains(needle) },
 				sortBy: [SortDescriptor(\.partName)]
 			)
 		}

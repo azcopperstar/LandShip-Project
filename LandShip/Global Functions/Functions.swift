@@ -63,16 +63,21 @@ private enum UnitMapping {
     }
 }
 
+// MARK: - Locale-aware number helpers
+/// Single source of truth for the currency shown everywhere in the app (the device region's currency).
+enum AppCurrency {
+	static var code: String { Locale.current.currency?.identifier ?? "USD" }
+}
+
+/// Fixed-decimal number in the device's locale (grouping/decimal separators), e.g. "1.234,5" in de_DE.
+/// Replaces `localizedDecimal(x, 1)`, which always uses a "." decimal separator.
+func localizedDecimal<T: BinaryFloatingPoint>(_ value: T, _ decimals: Int) -> String {
+	Double(value).formatted(.number.precision(.fractionLength(decimals)))
+}
+
 // MARK: - Cached Formatters
 private enum Formatters {
     // Number formatters
-    static let currencyUS: NumberFormatter = {
-        let f = NumberFormatter()
-        f.numberStyle = .currency
-        f.locale = Locale(identifier: "en_US")
-        return f
-    }()
-
     static let plainYear: NumberFormatter = {
         let f = NumberFormatter()
         f.numberStyle = .none
@@ -122,6 +127,7 @@ struct VehicleDetails: Codable, Hashable {
 	let fuelCapacity: Int
 	let defCapacity: Int
 	let fuelType: String
+	var mileageVirtual: Int = 0
 }
 
 
@@ -243,12 +249,19 @@ class Functions {
 		}
 	}
 	
+	/// Full name of a distance unit ("Miles", "Kilometers") for labels; "Distance" when the unit is unset or unknown.
+	func distanceName(_ unit: String) -> String {
+		let name = getUnits(unit: unit)
+		return name.isEmpty ? "Distance" : name
+	}
+
 	func formatYear(year: Int) -> String {
 		return Formatters.plainYear.string(from: NSNumber(value: year)) ?? "0000"
 	}
 	
+	/// Currency formatted for the device's region (symbol, separators, placement).
 	func formatCurrency(dollars: Float) -> String {
-		return Formatters.currencyUS.string(from: NSNumber(value: dollars)) ?? "$0.00"
+		return Double(dollars).formatted(.currency(code: AppCurrency.code))
 	}
 	
 	/// Date/time formatting honours the user's choice in Settings (DateDisplayPrefs).
@@ -365,7 +378,8 @@ extension Functions {
 					engHours: v.engHours,
 					fuelCapacity: v.fuelCapacity,
 					defCapacity: v.defCapacity,
-					fuelType: v.fuelType
+					fuelType: v.fuelType,
+					mileageVirtual: v.mileageVirtual
 				)
 			}
 		} catch {

@@ -268,7 +268,7 @@ struct DisplayFuelLog: View {
 													.foregroundStyle(.secondary)
 											}
 											if record.fuelAdded != 0 {
-												Text("Fuel: \(record.fuelAdded.formatted(.number.precision(.fractionLength(1)))) \(unit(UnitIndex.fuel)) · \(record.fuelCost.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD"))) · \(record.fuelPrice.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD")))/\(unit(UnitIndex.fuel))")
+												Text("Fuel: \(record.fuelAdded.formatted(.number.precision(.fractionLength(1)))) \(unit(UnitIndex.fuel)) · \(record.fuelCost.formatted(.currency(code: AppCurrency.code))) · \(record.fuelPrice.formatted(.currency(code: AppCurrency.code)))/\(unit(UnitIndex.fuel))")
 													.font(.subheadline)
 													.foregroundStyle(.secondary)
 											}
@@ -284,7 +284,7 @@ struct DisplayFuelLog: View {
 												.foregroundStyle(.secondary)
 											}
 											if record.defAdded != 0 {
-												Text("DEF: \(record.defAdded.formatted(.number.precision(.fractionLength(1)))) \(unit(UnitIndex.def)) · \(record.defPrice.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD")))/\(unit(UnitIndex.def))")
+												Text("DEF: \(record.defAdded.formatted(.number.precision(.fractionLength(1)))) \(unit(UnitIndex.def)) · \(record.defPrice.formatted(.currency(code: AppCurrency.code)))/\(unit(UnitIndex.def))")
 													.font(.subheadline)
 													.foregroundStyle(.secondary)
 											}
@@ -409,7 +409,7 @@ struct DisplayFuelLog: View {
 								Text("Sort: \(selectedSort.displayName)")
 							}
 							if totalFuel > 0 {
-								Text("Total Fuel: \(totalFuel.formatted(.number.precision(.fractionLength(1)))) \(unit(UnitIndex.fuel)) · Total Cost: \(totalCost.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD"))) · Avg: \(avgPrice.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD")))/\(unit(UnitIndex.fuel))")
+								Text("Total Fuel: \(totalFuel.formatted(.number.precision(.fractionLength(1)))) \(unit(UnitIndex.fuel)) · Total Cost: \(totalCost.formatted(.currency(code: AppCurrency.code))) · Avg: \(avgPrice.formatted(.currency(code: AppCurrency.code)))/\(unit(UnitIndex.fuel))")
 							}
 							if totalDistance > 0 {
 								Text("Distance: \(totalDistance) \(unit(UnitIndex.distance)) · Avg Economy: \(avgEconomy.formatted(.number.precision(.fractionLength(1)))) \(unit(UnitIndex.distance))/\(unit(UnitIndex.fuel))")

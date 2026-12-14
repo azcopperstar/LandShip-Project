@@ -16,6 +16,11 @@ class MxParts1 {
 		var updatedAt: Date = Date()
 		var vehicleId: String = ""
 		var vehicleSystem: String = ""
+			// Extra vehicles this part applies to, beyond the primary `vehicleId`. Newline-delimited
+			// and wrapped ("\nA\nB\n") so a SwiftData predicate can match one name with `contains`.
+			// Empty for pre-existing rows, so no migration is needed. Use the helpers in
+			// below (`assignedVehicleNames` etc.) rather than reading this directly.
+			var additionalVehicleIds: String = ""
 		var partCategory: String = ""
 		var partName: String = ""
 		var partNumber: String = ""
@@ -239,5 +244,52 @@ class MxParts1 {
 		self.image2Description = image2Description
 		self.image3 = image3
 		self.image3Description = image3Description
+	}
+}
+
+// MARK: - Multi-vehicle assignment
+//
+// `vehicleId` stays the primary vehicle (and "" / "All Vehicles" still means fleet-wide), so old rows
+// and any reader that only knows about one vehicle keep working. Extra vehicles live in
+// `additionalVehicleIds`. Predicates can't call these helpers; use `MxParts1.vehicleMatchNeedle`
+// with `additionalVehicleIds.contains(...)` there.
+extension MxParts1 {
+	static let allVehiclesLabel = "All Vehicles"
+
+	/// Wraps a vehicle name the way `additionalVehicleIds` stores it, for use in predicates.
+	static func vehicleMatchNeedle(_ name: String) -> String { "\n\(name)\n" }
+
+	/// True when the part applies to every vehicle.
+	var isAllVehicles: Bool { vehicleId.isEmpty || vehicleId == Self.allVehiclesLabel }
+
+	/// Every specific vehicle name the part is assigned to (primary first). Empty for all-vehicles parts.
+	var assignedVehicleNames: [String] {
+		get {
+			guard !isAllVehicles else { return [] }
+			var names = [vehicleId]
+			for name in additionalVehicleIds.split(separator: "\n").map(String.init) where !names.contains(name) {
+				names.append(name)
+			}
+			return names
+		}
+		set {
+			var unique: [String] = []
+			for name in newValue where !name.isEmpty && name != Self.allVehiclesLabel && !unique.contains(name) {
+				unique.append(name)
+			}
+			vehicleId = unique.first ?? Self.allVehiclesLabel
+			let extras = unique.dropFirst()
+			additionalVehicleIds = extras.isEmpty ? "" : "\n" + extras.joined(separator: "\n") + "\n"
+		}
+	}
+
+	/// True when the part is fleet-wide or assigned to `vehicleName`.
+	func appliesTo(vehicleName: String) -> Bool {
+		isAllVehicles || vehicleId == vehicleName || additionalVehicleIds.contains(Self.vehicleMatchNeedle(vehicleName))
+	}
+
+	/// Human-readable assignment, e.g. "All Vehicles", "Truck", or "Truck, Trailer".
+	var vehicleAssignmentSummary: String {
+		isAllVehicles ? Self.allVehiclesLabel : assignedVehicleNames.joined(separator: ", ")
 	}
 }

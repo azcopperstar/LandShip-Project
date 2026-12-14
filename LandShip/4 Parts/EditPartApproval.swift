@@ -62,7 +62,7 @@ struct EditPartApproval: View {
 								.frame(maxWidth: .infinity, alignment: .leading)
 						}
 						if selectedBasis == .stc {
-							HStack{LabelDataTextview(label: "STC Number", data: $stcNumber)}
+							HStack{LabelDataTextview(label: "STC Number", data: $stcNumber, uppercase: true)}
 						}
 						if selectedBasis == .ownerProduced {
 							TextFieldNote_FullWidth_3lines(

@@ -98,13 +98,40 @@ struct SettingsEditorView: View {
 		)
 	}
 	
+	private enum UnitPreset { case imperial, metric }
+
+	private var depthUnitLabel: String {
+		let u = settings?.unitDepth ?? ""
+		return u.isEmpty ? "in" : u
+	}
+
+	/// Sets every unit-of-measure field at once. Only the stored unit labels change;
+	/// existing recorded values are not converted.
+	private func applyUnitPreset(_ preset: UnitPreset) {
+		if settings == nil { ensureSettings() }
+		guard let s = settings else { return }
+		switch preset {
+			case .imperial:
+				s.unitVolumeFuel = "gal"; s.unitVolumeOil = "qt"; s.unitVolumeDEF = "gal"
+				s.unitTemp = "°F"; s.unitSpeed = "mph"; s.unitPressure = "PSI"
+				s.unitMass = "lb"; s.unitDistance = "mi"; s.unitArea = "ft²"
+				s.unitLength = "ft"; s.unitWidth = "ft"; s.unitHeight = "ft"; s.unitWheelBase = "in"; s.unitDepth = "in"
+			case .metric:
+				s.unitVolumeFuel = "l"; s.unitVolumeOil = "l"; s.unitVolumeDEF = "l"
+				s.unitTemp = "°C"; s.unitSpeed = "kph"; s.unitPressure = "Pa"
+				s.unitMass = "kg"; s.unitDistance = "km"; s.unitArea = "m²"
+				s.unitLength = "m"; s.unitWidth = "m"; s.unitHeight = "m"; s.unitWheelBase = "mm"; s.unitDepth = "cm"
+		}
+		try? modelContext.save()
+	}
+
 	/// Signed decimal degrees with N/S, E/W suffixes, e.g. "39.8600°N, 75.2010°W" — same
 	/// format as LabelLocationTextview's lat/lon caption, kept as a separate copy since that
 	/// one is private to its own struct.
 	private static func homeCoordinateString(latitude: Double, longitude: Double) -> String {
 		let latDirection = latitude >= 0 ? "N" : "S"
 		let lonDirection = longitude >= 0 ? "E" : "W"
-		return String(format: "%.4f°%@, %.4f°%@", abs(latitude), latDirection, abs(longitude), lonDirection)
+		return "\(localizedDecimal(abs(latitude), 4))°\(latDirection), \(localizedDecimal(abs(longitude), 4))°\(lonDirection)"
 	}
 
 	/// Like `bind`, but also refreshes the local date/time format mirror immediately so the
@@ -202,6 +229,13 @@ struct SettingsEditorView: View {
 		}
 
 		Section("Units of Measure") {
+			Menu {
+				Button("Imperial (US)") { applyUnitPreset(.imperial) }
+				Button("Metric") { applyUnitPreset(.metric) }
+			} label: {
+				Label("Set All Units To…", systemImage: "ruler")
+			}
+			.accessibilityHint("Replaces every unit below with the chosen measurement system")
 			Picker_Volume(label: "Fuel/Water", data: bind(\.unitVolumeFuel))
 			Picker_Volume(label: "Oil", data: bind(\.unitVolumeOil))
 			Picker_Volume(label: "DEF", data: bind(\.unitVolumeDEF))
@@ -215,6 +249,7 @@ struct SettingsEditorView: View {
 			Picker_LWH(label: "Width", data: bind(\.unitWidth))
 			Picker_LWH(label: "Height", data: bind(\.unitHeight))
 			Picker_LWH(label: "Wheelbase", data: bind(\.unitWheelBase))
+				Picker_Depth(label: "Fuel Depth", data: bind(\.unitDepth))
 		}
 		
 		Section("Appearance") {
@@ -425,6 +460,7 @@ struct SettingsEditorView: View {
 				Toggle("Front Axle", isOn: bindBool(\.fluidChk_frontAxle))
 				Toggle("Fuel/Water Separator", isOn: bindBool(\.fluidChk_fuelWaterSep))
 				Toggle("Air System Water Bleed", isOn: bindBool(\.fluidChk_airWaterBleed))
+					Toggle("Fuel Tank Stick", isOn: bindBool(\.fluidChk_fuelStick))
 			}
 		} else {
 			Section("Fuel Log — Fluid Checks") {

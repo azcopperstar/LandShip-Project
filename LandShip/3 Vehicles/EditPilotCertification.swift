@@ -32,7 +32,7 @@ struct EditPilotCertification: View {
 			CardView {
 				VStack {
 					SectionText(label: "CERTIFICATE")
-					HStack { LabelDataTextview(label: "Certificate Type", data: $certificateType) }
+					HStack { LabelDataTextview(label: "Certificate Type", data: $certificateType, capitalizeWords: true) }
 					HStack { LabelDataTextview(label: "Certificate Number", data: $certificateNumber) }
 					HStack { LabelDataTextview(label: "Ratings", data: $ratings) }
 				}

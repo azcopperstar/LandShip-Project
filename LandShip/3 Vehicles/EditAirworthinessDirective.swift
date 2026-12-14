@@ -88,7 +88,7 @@ struct EditAirworthinessDirective: View {
 						}
 						HStack { LabelDataToggle(label: "Mandatory", data: $isMandatory) }
 						HStack { LabelDataTextview(label: "Number", data: $adNumber) }
-						HStack { LabelDataTextview(label: "Title", data: $title) }
+						HStack { LabelDataTextview(label: "Title", data: $title, capitalizeWords: true) }
 						HStack { LabelDataTextview(label: "Applicability", data: $applicability) }
 					}
 				}
@@ -111,9 +111,9 @@ struct EditAirworthinessDirective: View {
 							.foregroundStyle(.secondary)
 							.frame(maxWidth: .infinity, alignment: .leading)
 						if appliesToScope != "Aircraft" {
-							HStack { LabelDataTextview(label: "Part Number", data: $appliesToPartNumber) }
-							HStack { LabelDataTextview(label: "Manufacturer", data: $appliesToManufacturer) }
-							HStack { LabelDataTextview(label: "Serial Numbers", data: $appliesToSerialNumbers) }
+							HStack { LabelDataTextview(label: "Part Number", data: $appliesToPartNumber, uppercase: true) }
+							HStack { LabelDataTextview(label: "Manufacturer", data: $appliesToManufacturer, capitalizeWords: true) }
+							HStack { LabelDataTextview(label: "Serial Numbers", data: $appliesToSerialNumbers, uppercase: true) }
 							Text("Serial number ranges are recorded for reference only — not checked automatically.")
 								.font(.caption)
 								.foregroundStyle(.secondary)
@@ -144,7 +144,7 @@ struct EditAirworthinessDirective: View {
 						HStack { LabelDataPicker_Date(label: "Compliance Date", data: $complianceDate) }
 						HStack { LabelDataTextview_Numberpad_Float(label: "Compliance Hours", data: $complianceHours) }
 						HStack { LabelDataTextview(label: "Method of Compliance", data: $methodOfCompliance) }
-						HStack { LabelDataTextview(label: "Signed Off By", data: $signedOffBy) }
+						HStack { LabelDataTextview(label: "Signed Off By", data: $signedOffBy, capitalizeWords: true) }
 						HStack { LabelDataPicker_Date(label: "Next Due Date", data: $nextDueDate) }
 						HStack { LabelDataTextview_Numberpad_Float(label: "Next Due Hours", data: $nextDueHours) }
 					}

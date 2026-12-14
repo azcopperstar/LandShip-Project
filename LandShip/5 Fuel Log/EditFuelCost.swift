@@ -135,12 +135,12 @@ struct EditFuelCost: View {
 				CardView {
 					VStack {
 						SectionText(label: "TRANSACTION")
-						HStack{LabelDataTextview(label: "Ticket / Invoice Number", data: $ticketNumber)}
+						HStack{LabelDataTextview(label: "Ticket / Invoice Number", data: $ticketNumber, uppercase: true)}
 						HStack{LabelDataTextview(label: "Truck Number", data: $truckNumber)}
-						HStack{LabelDataTextview(label: "Supplier / Brand", data: $supplierBrand)}
-						HStack{LabelDataTextview(label: "Airport (ICAO/IATA)", data: $airportIdentifier)}
-						HStack{LabelDataTextview(label: "FBO", data: $fboName)}
-						HStack{LabelDataTextview(label: "Into-Plane Agent", data: $intoPlaneAgent)}
+						HStack{LabelDataTextview(label: "Supplier / Brand", data: $supplierBrand, capitalizeWords: true)}
+						HStack{LabelDataTextview(label: "Airport (ICAO/IATA)", data: $airportIdentifier, uppercase: true)}
+						HStack{LabelDataTextview(label: "FBO", data: $fboName, capitalizeWords: true)}
+						HStack{LabelDataTextview(label: "Into-Plane Agent", data: $intoPlaneAgent, capitalizeWords: true)}
 						HStack {
 							Text("Service Type").textLabelModified()
 							Picker("", selection: $serviceTypeRaw) {
@@ -183,10 +183,10 @@ struct EditFuelCost: View {
 						HStack{LabelDataTextview_Numberpad_Currency(label: "Posted Price", data: $postedPricePerUnit)}
 						HStack{LabelDataTextview(label: "Contract Release Number", data: $contractReleaseNumber)}
 						HStack{LabelDataTextview_Numberpad_Currency(label: "Contract Price", data: $contractPricePerUnit)}
-						HStack{LabelDataTextview(label: "Loyalty Program", data: $loyaltyProgram)}
+						HStack{LabelDataTextview(label: "Loyalty Program", data: $loyaltyProgram, capitalizeWords: true)}
 						HStack{LabelDataTextview_Numberpad_Currency(label: "Loyalty Discount", data: $loyaltyDiscountAmount)}
 						if contractSavings > 0 {
-							Text("Contract savings on this uplift: \(contractSavings.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD")))")
+							Text("Contract savings on this uplift: \(contractSavings.formatted(.currency(code: AppCurrency.code)))")
 								.font(.caption)
 								.foregroundStyle(.secondary)
 								.frame(maxWidth: .infinity, alignment: .leading)
@@ -203,7 +203,7 @@ struct EditFuelCost: View {
 						HStack{LabelDataTextview_Numberpad_Currency(label: "Sales", data: $taxSales)}
 						HStack{LabelDataToggle(label: "Refundable", data: $taxRefundable)}
 						if totalTaxes > 0 {
-							Text("Total taxes: \(totalTaxes.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD")))")
+							Text("Total taxes: \(totalTaxes.formatted(.currency(code: AppCurrency.code)))")
 								.font(.caption)
 								.foregroundStyle(.secondary)
 								.frame(maxWidth: .infinity, alignment: .leading)
@@ -224,7 +224,7 @@ struct EditFuelCost: View {
 						HStack{LabelDataTextview_Numberpad_Currency(label: "GPU", data: $feeGPU)}
 						HStack{LabelDataTextview_Numberpad_Currency(label: "Lav Service", data: $feeLavService)}
 						if totalFees > 0 {
-							Text("Total fees: \(totalFees.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD")))")
+							Text("Total fees: \(totalFees.formatted(.currency(code: AppCurrency.code)))")
 								.font(.caption)
 								.foregroundStyle(.secondary)
 								.frame(maxWidth: .infinity, alignment: .leading)
@@ -250,7 +250,7 @@ struct EditFuelCost: View {
 				CardView {
 					VStack {
 						SectionText(label: "INTERNATIONAL & PAYMENT")
-						HStack{LabelDataTextview(label: "Currency Code", data: $currencyCode, prompt: "Device default")}
+						HStack{LabelDataTextview(label: "Currency Code", data: $currencyCode, prompt: "Device default", uppercase: true)}
 						HStack{LabelDataTextview_Numberpad_Float(label: "Exchange Rate to Base", data: $exchangeRateToBase)}
 						HStack{LabelDataTextview_Numberpad_Currency(label: "VAT Amount", data: $vatAmount)}
 						HStack{LabelDataToggle(label: "VAT Reclaimable", data: $vatReclaimable)}

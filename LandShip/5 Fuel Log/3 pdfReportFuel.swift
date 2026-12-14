@@ -156,7 +156,8 @@ struct pdfReportFuel: View {
 			"Uplift Quantity", "Uplift Unit", "Density", "Density Unit", "Fill Type",
 			"Ticket Number", "Supplier / Brand", "Contract Price", "Contract Savings", "All-In Cost",
 			"Trip / Mission Number", "Cost Center",
-			"Image 1 Description", "Image 2 Description", "Image 3 Description"
+			"Image 1 Description", "Image 2 Description", "Image 3 Description",
+			"Fleet Card", "Discount Price", "Discount Total", "Fleet Card Savings"
 		]
 		let rows: [[String]] = logs.map { log in
 			let vehicleName = log.vehicleId.isEmpty ? "" : functions.getVehicleDisplayName(vehicleId: log.vehicleId, context: modelContext)
@@ -175,7 +176,8 @@ struct pdfReportFuel: View {
 				log.ticketNumber, log.supplierBrand, CSVField.float(log.contractPricePerUnit),
 				CSVField.float(FuelMath.costBreakdown(log).contractSavings), CSVField.float(FuelMath.costBreakdown(log).allInCost),
 				log.tripNumber, log.costCenter,
-				log.image1Description, log.image2Description, log.image3Description
+				log.image1Description, log.image2Description, log.image3Description,
+				log.fleetCardName, CSVField.float(log.fleetDiscountPrice), CSVField.float(log.fleetDiscountTotal), CSVField.float(log.fleetSavings)
 			]
 		}
 		return CSVBuilder.build(headers: headers, rows: rows)
@@ -258,12 +260,12 @@ struct pdfReportFuel: View {
 			let averageDefCost = defEntries.isEmpty ? 0 : totalDefCost / Float(defEntries.count)
 
 			var fields: [(String, String?)] = [
-				("Total Fuel Added", totalFuelAdded != 0 ? "\(String(format: "%.1f", totalFuelAdded)) \(fuelUnit)" : nil),
+				("Total Fuel Added", totalFuelAdded != 0 ? "\(localizedDecimal(totalFuelAdded, 1)) \(fuelUnit)" : nil),
 				("Total Fuel Cost", totalFuelCost != 0 ? pdfCurrencyString(totalFuelCost) : nil),
 				("Average Fuel Cost", averageFuelCost != 0 ? pdfCurrencyString(averageFuelCost) : nil),
 				// Non-diesel vehicles never add DEF — omit the whole DEF block for them rather
 				// than showing a row of $0.00s.
-				("Total DEF Added", totalDefAdded != 0 ? "\(String(format: "%.1f", totalDefAdded)) \(defUnit)" : nil),
+				("Total DEF Added", totalDefAdded != 0 ? "\(localizedDecimal(totalDefAdded, 1)) \(defUnit)" : nil),
 				("Total DEF Cost", totalDefCost != 0 ? pdfCurrencyString(totalDefCost) : nil),
 				("Average DEF Cost", averageDefCost != 0 ? pdfCurrencyString(averageDefCost) : nil)
 			]
@@ -321,7 +323,7 @@ struct pdfReportFuel: View {
 			("Exit Time", exitTime),
 			("Location", text(log.location)),
 			(Vertical.current.distanceMeterLabel, log.odometer != 0 ? "\(NumberFormatter.localizedString(from: NSNumber(value: log.odometer), number: .decimal)) \(distanceUnit)" : nil),
-			(Vertical.current.hoursMeterLabel, log.engHours != 0 ? String(format: "%.1f hrs", log.engHours) : nil)
+			(Vertical.current.hoursMeterLabel, log.engHours != 0 ? "\(localizedDecimal(log.engHours, 1)) hrs" : nil)
 		]) {
 			groups.append(identity)
 		}
@@ -341,10 +343,14 @@ struct pdfReportFuel: View {
 			("Fill Type", text(log.fillTypeRaw)),
 			("Level Start", levelText(fraction: log.fuelLevelStartFraction, level: log.fuelLevelStart1)),
 			("Level End", levelText(fraction: log.fuelLevelEndFraction, level: log.fuelLevelEnd1)),
-			("Fuel Added", log.fuelAdded != 0 ? "\(String(format: "%.1f", log.fuelAdded)) \(fuelUnit)" : nil),
-			("Price/\(fuelUnit)", log.fuelPrice != 0 ? functions.formatCurrency(dollars: log.fuelPrice) : nil),
+			("Fuel Added", log.fuelAdded != 0 ? "\(localizedDecimal(log.fuelAdded, 1)) \(fuelUnit)" : nil),
+			("Pump Price/\(fuelUnit)", log.fuelPrice != 0 ? functions.formatCurrency(dollars: log.fuelPrice) : nil),
 			("Cost", log.fuelCost != 0 ? functions.formatCurrency(dollars: log.fuelCost) : nil),
-			("Oil Added", log.oilAdded != 0 ? "\(String(format: "%.1f", log.oilAdded)) \(oilUnit)" : nil)
+			("Fleet Card", log.fleetCardName.isEmpty ? nil : log.fleetCardName),
+			("Discount Price/\(fuelUnit)", log.hasFleetDiscount ? functions.formatCurrency(dollars: log.fleetDiscountPrice) : nil),
+			("Discount Total", log.hasFleetDiscount ? functions.formatCurrency(dollars: log.fleetDiscountTotal) : nil),
+			("Savings", log.hasFleetDiscount ? functions.formatCurrency(dollars: log.fleetSavings) : nil),
+			("Oil Added", log.oilAdded != 0 ? "\(localizedDecimal(log.oilAdded, 1)) \(oilUnit)" : nil)
 		]) {
 			groups.append(fueling)
 		}
@@ -366,7 +372,7 @@ struct pdfReportFuel: View {
 		// regardless of whether any DEF values happen to be present.
 		if isDieselFamilyFuelType(log.fuelType),
 		   let def = fieldGroup("DEF", [
-			("Added", log.defAdded != 0 ? "\(String(format: "%.1f", log.defAdded)) \(defUnit)" : nil),
+			("Added", log.defAdded != 0 ? "\(localizedDecimal(log.defAdded, 1)) \(defUnit)" : nil),
 			("Price", log.defPrice != 0 ? functions.formatCurrency(dollars: log.defPrice) : nil),
 			("Cost", (log.defAdded != 0 && log.defPrice != 0) ? functions.formatCurrency(dollars: log.defAdded * log.defPrice) : nil),
 			("Level Start", levelText(fraction: log.defLevelStartFraction, level: log.defLevelStart1)),

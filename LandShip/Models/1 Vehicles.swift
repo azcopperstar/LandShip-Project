@@ -57,6 +57,14 @@ class Vehicle8	{
 	var fuelTank4Capacity: Int = 0
 	var fuelTank5Capacity: Int = 0
 	var fuelTank6Capacity: Int = 0
+	// Fuel quantity (fuel volume unit) per 1 depth unit of Fuel Tank Stick reading, per tank — e.g. 0.5 for
+	// "10 in = 5 gal". Square/rectangular tanks only. 0 = not set. Land vehicles.
+	var fuelTank1PerDepth: Float = 0
+	var fuelTank2PerDepth: Float = 0
+	var fuelTank3PerDepth: Float = 0
+	var fuelTank4PerDepth: Float = 0
+	var fuelTank5PerDepth: Float = 0
+	var fuelTank6PerDepth: Float = 0
 	var fuelTank1Name: String = ""
 	var fuelTank2Name: String = ""
 	var fuelTank3Name: String = ""

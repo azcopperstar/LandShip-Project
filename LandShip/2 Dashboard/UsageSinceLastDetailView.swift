@@ -38,11 +38,11 @@ struct UsageSinceLastDetailView: View {
                             Spacer()
                             VStack(alignment: .trailing, spacing: 2) {
                                 if row.milesSince > 0 {
-                                    Text("\(row.milesSince) \(distanceUnit)")
+                                    Text("\(row.milesSince.formatted()) \(distanceUnit)")
                                         .font(.caption)
                                 }
                                 if row.hoursSince > 0 {
-                                    Text(String(format: "%.1f h", row.hoursSince))
+                                    Text("\(localizedDecimal(row.hoursSince, 1)) h")
                                         .font(.caption)
                                 }
                             }

@@ -79,7 +79,7 @@ struct EditVehicleServiceInterval: View {
 							.frame(maxWidth: .infinity, alignment: .trailing)
 						}
 						if nameSelection == addNewOption {
-							HStack { LabelDataTextview(label: "New Service Name", data: $customNameText) }
+							HStack { LabelDataTextview(label: "New Service Name", data: $customNameText, capitalizeWords: true) }
 						}
 						HStack { LabelDataTextview_Numberpad_Int(label: distanceUnit.isEmpty ? "Interval Distance" : "Interval Distance (\(distanceUnit))", data: $intervalMiles) }
 						HStack { LabelDataTextview_Numberpad_Float(label: "Interval Hours", data: $intervalHours) }
@@ -212,8 +212,9 @@ struct EditVehicleServiceInterval: View {
 			predicate: #Predicate { $0.vehicleId == id },
 			sortBy: [SortDescriptor(\.componentName)]
 		))) ?? []
+		let needle = MxParts1.vehicleMatchNeedle(id)
 		let parts = (try? modelContext.fetch(FetchDescriptor<MxParts1>(
-			predicate: #Predicate { $0.vehicleId == id || $0.vehicleId == "All Vehicles" || $0.vehicleId == "" },
+			predicate: #Predicate { $0.vehicleId == id || $0.vehicleId == "All Vehicles" || $0.vehicleId == "" || $0.additionalVehicleIds.contains(needle) },
 			sortBy: [SortDescriptor(\.partName)]
 		))) ?? []
 		var seen = Set<String>()

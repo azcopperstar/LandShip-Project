@@ -15,6 +15,30 @@ extension DashboardView {
 			let odometer: Int
 			let engHours: Float
 			let inactive: Bool
+			// Virtual (towed) odometer; 0 when the vehicle doesn't track one
+			var odometerVirtual: Int = 0
+		}
+
+		/// Fuel purchased by one vehicle, with what it cost at the pump and after fleet card discounts.
+		struct VehicleFuelLine: Identifiable {
+			let id = UUID()
+			let displayName: String
+			var fuelAdded: Float = 0
+			var pumpCost: Float = 0
+			var savings: Float = 0
+			/// What was actually spent: pump cost less fleet card savings.
+			var actualCost: Float { pumpCost - savings }
+		}
+
+		/// Totals for one fleet card across every fill it was used on.
+		struct FleetCardLine: Identifiable {
+			let id = UUID()
+			let name: String
+			var fills: Int = 0
+			var fuelAdded: Float = 0
+			var pumpCost: Float = 0
+			var savings: Float = 0
+			var spent: Float { pumpCost - savings }
 		}
 
 		var total: Int = 0
@@ -25,6 +49,14 @@ extension DashboardView {
 		var avgMileage: Double = 0
 		var avgHours: Double = 0
 		var vehicles: [VehicleLine] = []
+		// Fuel across the scoped vehicles (all fuel logs)
+		var fuelAdded: Float = 0
+		var fuelPumpCost: Float = 0
+		var fuelSavings: Float = 0
+		var fuelActualCost: Float { fuelPumpCost - fuelSavings }
+		var avgFuelPrice: Float { fuelAdded > 0 ? fuelActualCost / fuelAdded : 0 }
+		var fuelByVehicle: [VehicleFuelLine] = []
+		var fleetCards: [FleetCardLine] = []
 	}
 
 	func computeFleetSnapshot() {
@@ -62,11 +94,12 @@ extension DashboardView {
 					fuelType: $0.fuelType,
 					odometer: $0.mileage,
 					engHours: $0.engHours,
-					inactive: $0.inactive
+					inactive: $0.inactive,
+					odometerVirtual: $0.mileageVirtual
 				)
 			}
 
-		self.fleetSnapshot = FleetSnapshot(
+		var snapshot = FleetSnapshot(
 			total: total,
 			active: active,
 			inactive: inactive,
@@ -76,6 +109,41 @@ extension DashboardView {
 			avgHours: avgHours,
 			vehicles: lines
 		)
+		applyFuel(to: &snapshot)
+		self.fleetSnapshot = snapshot
+	}
+
+	/// Totals fuel per vehicle and per fleet card from the active fuel logs in scope.
+	/// Pump cost is each log's `fuelCost`; savings are the fleet card discount, so
+	/// actual spend is pump cost less savings.
+	private func applyFuel(to snapshot: inout FleetSnapshot) {
+		let logs = ((try? modelContext.fetch(FetchDescriptor<FuelLog1>())) ?? [])
+			.filter { !$0.inactive && includesVehicle($0.vehicleId) }
+		guard !logs.isEmpty else { return }
+
+		var perVehicle: [String: FleetSnapshot.VehicleFuelLine] = [:]
+		var perCard: [String: FleetSnapshot.FleetCardLine] = [:]
+		for log in logs {
+			let name = scopedVehicles.first(where: { $0.name == log.vehicleId }).map { $0.displayName.isEmpty ? $0.name : $0.displayName } ?? log.vehicleId
+			var v = perVehicle[log.vehicleId] ?? FleetSnapshot.VehicleFuelLine(displayName: name)
+			v.fuelAdded += log.fuelAdded
+			v.pumpCost += log.fuelCost
+			v.savings += log.fleetSavings
+			perVehicle[log.vehicleId] = v
+			if !log.fleetCardName.isEmpty {
+				var c = perCard[log.fleetCardName] ?? FleetSnapshot.FleetCardLine(name: log.fleetCardName)
+				c.fills += 1
+				c.fuelAdded += log.fuelAdded
+				c.pumpCost += log.fuelCost
+				c.savings += log.fleetSavings
+				perCard[log.fleetCardName] = c
+			}
+		}
+		snapshot.fuelAdded = perVehicle.values.reduce(0) { $0 + $1.fuelAdded }
+		snapshot.fuelPumpCost = perVehicle.values.reduce(0) { $0 + $1.pumpCost }
+		snapshot.fuelSavings = perVehicle.values.reduce(0) { $0 + $1.savings }
+		snapshot.fuelByVehicle = perVehicle.values.sorted { $0.actualCost > $1.actualCost }
+		snapshot.fleetCards = perCard.values.sorted { $0.savings > $1.savings }
 	}
 }
 
@@ -116,6 +184,7 @@ fileprivate struct DonutChart: View {
 struct FleetSnapshotCard: View {
 	let fleetSnapshot: DashboardView.FleetSnapshot
 	let distanceUnit: String
+	var fuelUnit: String = ""
 	let cost: DashboardView.CostSnapshot
 	let formatCurrency: (Double) -> String
 	let onTapRange: (String, String) -> Void
@@ -157,7 +226,7 @@ struct FleetSnapshotCard: View {
 						Text("Total: \(fleetSnapshot.total)")
 							.foregroundStyle(.secondary)
 						Divider().padding(.vertical, 2)
-						Text(String(format: "Avg: %.0f %@ • %.1f h", fleetSnapshot.avgMileage, distanceUnit, fleetSnapshot.avgHours))
+						Text("Avg: \(localizedDecimal(fleetSnapshot.avgMileage, 0)) \(distanceUnit) • \(localizedDecimal(fleetSnapshot.avgHours, 1)) h")
 							.foregroundStyle(.secondary)
 					}
 					.font(.caption)
@@ -176,6 +245,13 @@ struct FleetSnapshotCard: View {
 							.foregroundStyle(.secondary)
 							.padding(.leading, 15)
 					}
+				}
+
+				// ── Fuel & fleet card section ─────────────────────────────
+				if fleetSnapshot.fuelAdded > 0 || !fleetSnapshot.fleetCards.isEmpty {
+					Divider()
+						.padding(.vertical, 2)
+					FleetFuelSection(snapshot: fleetSnapshot, fuelUnit: fuelUnit, formatCurrency: formatCurrency, compact: true)
 				}
 
 				// ── Maintenance Cost section ──────────────────────────────
@@ -248,6 +324,96 @@ struct FleetSnapshotCard: View {
 	}
 }
 
+// MARK: - Fuel & Fleet Card sections (shared by the card and the detail view)
+
+struct FleetFuelSection: View {
+	let snapshot: DashboardView.FleetSnapshot
+	let fuelUnit: String
+	let formatCurrency: (Double) -> String
+	/// The card shows a short list; the detail view shows everything.
+	var compact: Bool = true
+
+	private func money(_ value: Float) -> String { formatCurrency(Double(value)) }
+
+	private func headerRow(_ icon: String, _ color: Color, _ title: String) -> some View {
+		HStack(spacing: 8) {
+			Image(systemName: icon)
+				.symbolRenderingMode(.hierarchical)
+				.foregroundStyle(color)
+			Text(title).font(compact ? .headline : .title3.weight(.semibold))
+			Spacer()
+		}
+	}
+
+	private func line(_ title: String, _ value: String) -> some View {
+		HStack {
+			Text(title)
+			Spacer()
+			Text(value).monospacedDigit()
+		}
+		.font(compact ? .caption : .body)
+	}
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: 10) {
+			if snapshot.fuelAdded > 0 {
+				headerRow("fuelpump.fill", .orange, "FUEL")
+				StatsBox(title: "FUEL & COST", color: .orange) {
+					line("Fuel Added", "\(localizedDecimal(snapshot.fuelAdded, 1)) \(fuelUnit)")
+					line("Pump Price Fuel Cost", money(snapshot.fuelPumpCost))
+					if snapshot.fuelSavings > 0 {
+						line("Discount Fuel Cost", money(snapshot.fuelActualCost))
+						line("Fleet Card Savings", money(snapshot.fuelSavings))
+					}
+					line("Avg Fuel Price/\(fuelUnit)", money(snapshot.avgFuelPrice))
+				}
+				let vehicles = compact ? Array(snapshot.fuelByVehicle.prefix(5)) : snapshot.fuelByVehicle
+				if vehicles.count > 1 || snapshot.fuelByVehicle.count > 1 {
+					Divider()
+					ForEach(vehicles) { v in
+						VStack(alignment: .leading, spacing: 1) {
+							HStack {
+								Text(v.displayName).font(.caption).fontWeight(.medium).lineLimit(1)
+								Spacer()
+								Text(money(v.actualCost)).font(.caption).monospacedDigit()
+							}
+							HStack {
+								Text("\(localizedDecimal(v.fuelAdded, 1)) \(fuelUnit)")
+								if v.savings > 0 { Text("• saved \(money(v.savings))") }
+								Spacer()
+								if v.fuelAdded > 0 { Text("\(money(v.actualCost / v.fuelAdded))/\(fuelUnit)") }
+							}
+							.font(.caption2).foregroundStyle(.secondary)
+						}
+					}
+					if compact && snapshot.fuelByVehicle.count > 5 {
+						Text("+ \(snapshot.fuelByVehicle.count - 5) more…").font(.caption2).foregroundStyle(.secondary)
+					}
+				}
+			}
+			if !snapshot.fleetCards.isEmpty {
+				if snapshot.fuelAdded > 0 { Divider().padding(.vertical, 2) }
+				headerRow("creditcard.fill", .blue, "FLEET CARDS")
+				ForEach(snapshot.fleetCards) { c in
+					VStack(alignment: .leading, spacing: 1) {
+						HStack {
+							Text(c.name).font(.caption).fontWeight(.medium).lineLimit(1)
+							Spacer()
+							Text("saved \(money(c.savings))").font(.caption).monospacedDigit().foregroundStyle(.green)
+						}
+						HStack {
+							Text("\(c.fills) fill\(c.fills == 1 ? "" : "s") • \(localizedDecimal(c.fuelAdded, 1)) \(fuelUnit)")
+							Spacer()
+							Text("spent \(money(c.spent))")
+						}
+						.font(.caption2).foregroundStyle(.secondary)
+					}
+				}
+			}
+		}
+	}
+}
+
 // MARK: - Per-vehicle row (card)
 
 private struct VehicleSnapshotRow: View {
@@ -288,8 +454,13 @@ private struct VehicleSnapshotRow: View {
 				Text("\(vehicle.odometer.formatted(.number.grouping(.automatic))) \(distanceUnit)")
 					.font(.caption2).monospacedDigit()
 					.foregroundStyle(.secondary)
+				if vehicle.odometerVirtual > 0 {
+					Text("\(vehicle.odometerVirtual.formatted(.number.grouping(.automatic))) \(distanceUnit) virtual")
+						.font(.caption2).monospacedDigit()
+						.foregroundStyle(.secondary)
+				}
 				if vehicle.engHours > 0 {
-					Text(String(format: "%.0f h", vehicle.engHours))
+					Text("\(localizedDecimal(vehicle.engHours, 0)) h")
 						.font(.caption2).monospacedDigit()
 						.foregroundStyle(.tertiary)
 				}

@@ -383,8 +383,8 @@ struct pdfReportProjectList: View {
 		}
 
 		if let progress = fieldGroup(nil, [
-			("Miles", item.miles != 0 ? NumberFormatter.localizedString(from: NSNumber(value: item.miles), number: .decimal) : nil),
-			("Engine Hours", item.engHours != 0 ? String(format: "%.1f hrs", item.engHours) : nil),
+			(functions.distanceName(PrefsFunctions().loadSettings(context: modelContext)?.unitDistance ?? ""), item.miles != 0 ? NumberFormatter.localizedString(from: NSNumber(value: item.miles), number: .decimal) : nil),
+			("Engine Hours", item.engHours != 0 ? "\(localizedDecimal(item.engHours, 1)) hrs" : nil),
 			("Completed", item.itemCompleted ? functions.formatDate_DDMMMyy(date: item.completedAt) : nil)
 		]) {
 			groups.append(progress)

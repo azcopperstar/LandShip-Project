@@ -58,12 +58,19 @@ class FuelLog1 {
 	// migration. `checkedFluidItemsPacked` below is the live replacement.
 	var checkedFluidItemsRaw: [String] = []
 	var checkedFluidItemsPacked: String = ""
+	/// Fuel tank "stick" readings (land) — one depth per tank, packed via StickDepths, in Settings' depth unit.
+	/// Packed String rather than [Float] for the same CloudKit-decode reason as checkedFluidItemsPacked.
+	var fuelStickDepthsPacked: String = ""
 	var fuelLevelStart1: Float = 1.0
 	var fuelLevelEnd1: Float = 1.0
 	var fuelLevelStartFraction: String = ""
 	var fuelLevelEndFraction: String = ""
-	var fuelPrice: Float = 0.0
-	var fuelCost: Float = 0.0
+	var fuelPrice: Float = 0.0   // pump price per unit
+	var fuelCost: Float = 0.0    // pump total (fuelPrice × fuelAdded)
+	// Fleet card discount: the card used and the per-unit price it brought the fuel down to.
+	// `fuelPrice`/`fuelCost` always stay the pump figures; the discounted amounts derive from these.
+	var fleetCardName: String = ""
+	var fleetDiscountPrice: Float = 0.0
 	var fuelType: String = ""
 	@Attribute(.externalStorage)
 	var image1: Data?
@@ -506,4 +513,26 @@ class FuelLog1 {
 		self.billableToCustomer = billableToCustomer
 	}
 	
+}
+
+extension FuelLog1 {
+	/// True when a fleet card was used and a discounted price was actually entered.
+	var hasFleetDiscount: Bool { !fleetCardName.isEmpty && fleetDiscountPrice > 0 }
+	/// What the fuel cost with the card discount applied (0 without a discount).
+	var fleetDiscountTotal: Float { hasFleetDiscount ? fleetDiscountPrice * fuelAdded : 0 }
+	/// Pump total less discount total (0 without a discount).
+	var fleetSavings: Float { hasFleetDiscount ? (fuelPrice - fleetDiscountPrice) * fuelAdded : 0 }
+}
+
+/// Fleet cards offered in the picker: the built-in ones plus any the user has typed before.
+enum FleetCards {
+	static let defaults = ["Greenlane", "Open Roads"]
+
+	static func choices(in context: ModelContext, including current: String = "") -> [String] {
+		let used = (try? context.fetch(FetchDescriptor<FuelLog1>(predicate: #Predicate { $0.fleetCardName != "" }))) ?? []
+		var list = defaults
+		list += Set(used.map { $0.fleetCardName }).subtracting(defaults).sorted()
+		if !current.isEmpty && !list.contains(current) { list.append(current) }
+		return list
+	}
 }

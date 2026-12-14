@@ -29,7 +29,7 @@ struct EditMarinerCredential: View {
 			CardView {
 				VStack {
 					SectionText(label: "CREDENTIAL")
-					HStack { LabelDataTextview(label: "Credential Type", data: $credentialType) }
+					HStack { LabelDataTextview(label: "Credential Type", data: $credentialType, capitalizeWords: true) }
 					HStack { LabelDataTextview(label: "Credential Number", data: $credentialNumber) }
 					HStack { LabelDataTextview(label: "Endorsements", data: $endorsements) }
 					HStack { LabelDataPicker_Date(label: "Issue Date", data: $issueDate) }

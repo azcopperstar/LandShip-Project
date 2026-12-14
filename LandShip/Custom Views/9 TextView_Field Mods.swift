@@ -129,6 +129,7 @@ struct LabelLocationTextview: View {
                 .fixedSize()
             TextField("", text: $data, prompt: Text(label.replacingOccurrences(of: ":", with: "")))
                 .textViewModified()
+                .capitalizingWords($data)
                 .focused($isLocationFieldFocused)
 #if os(iOS)
                 .selectAllTextOnBeginEditing()
@@ -350,7 +351,7 @@ struct LabelLocationTextview: View {
         let lon = location.coordinate.longitude
         let latDirection = lat >= 0 ? "N" : "S"
         let lonDirection = lon >= 0 ? "E" : "W"
-        return String(format: "%.4f°%@, %.4f°%@", abs(lat), latDirection, abs(lon), lonDirection)
+        return "\(localizedDecimal(abs(lat), 4))°\(latDirection), \(localizedDecimal(abs(lon), 4))°\(lonDirection)"
     }
 
     /// Distance to a nearby-list entry. Aviation and marine use nautical miles (the
@@ -358,7 +359,7 @@ struct LabelLocationTextview: View {
     /// output, which picks feet/miles or meters/km to match the device's locale.
     private static func distanceString(meters: CLLocationDistance, nautical: Bool) -> String {
         if nautical {
-            return String(format: "%.1f nm", meters / 1852.0)
+            return "\(localizedDecimal(meters / 1852.0, 1)) nm"
         }
         let formatter = MeasurementFormatter()
         formatter.unitOptions = .naturalScale
@@ -374,11 +375,18 @@ struct LabelDataTextview: View {
 	@Binding var data: String
 	/// Overrides the placeholder text shown when `data` is empty. Defaults to `label` when nil.
 	var prompt: String? = nil
+	/// Capitalizes the first letter of each word as it's typed — for title-style fields
+	/// (log names, group names) rather than codes, numbers or free-form notes.
+	var capitalizeWords: Bool = false
+	/// Forces all caps as it's typed — for identifiers like VINs, plates and serial numbers.
+	var uppercase: Bool = false
 	var body: some View {
 		Text(label)
 			.textLabelModified()
 		TextField("", text: $data, prompt: Text(prompt ?? label.replacingOccurrences(of: ":", with: "")))
 			.textViewModified()
+			.capitalizingWords($data, enabled: capitalizeWords)
+			.uppercasing($data, enabled: uppercase)
 #if os(iOS)
 			.selectAllTextOnBeginEditing()
 #endif
@@ -413,6 +421,10 @@ struct LabelDataTextview_Numberpad_Int: View {
 	/// for fields that sit alongside other fixed-width fields in the same row (see
 	/// LabelDataTextview_Numberpad_Float.fixedWidth).
 	var fixedWidth: Bool = false
+	/// Lowest value allowed. Applied when the field loses focus rather than per keystroke,
+	/// so a number can be typed digit by digit without snapping to the minimum midway.
+	var minValue: Int? = nil
+	@FocusState private var isFocused: Bool
 	let functions: Functions = Functions()
 	var body: some View {
 		Text(label)
@@ -420,6 +432,8 @@ struct LabelDataTextview_Numberpad_Int: View {
 		if fixedWidth {
 			TextField("", value: $data, formatter: functions.IntFormatter, prompt: Text(label.replacingOccurrences(of: ":", with: "")))
 				.textViewModified_Medium()
+				.focused($isFocused)
+				.onChange(of: isFocused) { _, focused in clampToMinimum(focused) }
 #if os(iOS)
 				.selectAllTextOnBeginEditing()
 				.keyboardType(.numberPad)
@@ -427,11 +441,56 @@ struct LabelDataTextview_Numberpad_Int: View {
 		} else {
 			TextField("", value: $data, formatter: functions.IntFormatter, prompt: Text(label.replacingOccurrences(of: ":", with: "")))
 				.textViewModified()
+				.focused($isFocused)
+				.onChange(of: isFocused) { _, focused in clampToMinimum(focused) }
 #if os(iOS)
 				.selectAllTextOnBeginEditing()
 				.keyboardType(.numberPad)
 #endif
 		}
+	}
+	private func clampToMinimum(_ focused: Bool) {
+		if !focused, let minValue, data < minValue { data = minValue }
+	}
+}
+
+// MARK: label + textfield Double with tenths (odometers)
+struct LabelDataTextview_Numberpad_Double: View {
+	let label: String
+	@Binding var data: Double
+	var fixedWidth: Bool = false
+	/// Lowest value allowed, applied on focus loss — see LabelDataTextview_Numberpad_Int.minValue.
+	var minValue: Double? = nil
+	@FocusState private var isFocused: Bool
+	private var format: FloatingPointFormatStyle<Double> {
+		.number.grouping(.never).precision(.fractionLength(0...1))
+	}
+	private var prompt: Text { Text(label.replacingOccurrences(of: ":", with: "")) }
+	var body: some View {
+		Text(label)
+			.textLabelModified()
+		if fixedWidth {
+			TextField("", value: $data, format: format, prompt: prompt)
+				.textViewModified_Medium()
+				.focused($isFocused)
+				.onChange(of: isFocused) { _, focused in clampToMinimum(focused) }
+#if !os(macOS)
+				.selectAllTextOnBeginEditing()
+				.keyboardType(.decimalPad)
+#endif
+		} else {
+			TextField("", value: $data, format: format, prompt: prompt)
+				.textViewModified()
+				.focused($isFocused)
+				.onChange(of: isFocused) { _, focused in clampToMinimum(focused) }
+#if !os(macOS)
+				.selectAllTextOnBeginEditing()
+				.keyboardType(.decimalPad)
+#endif
+		}
+	}
+	private func clampToMinimum(_ focused: Bool) {
+		if !focused, let minValue, data < minValue { data = minValue }
 	}
 }
 
@@ -445,6 +504,9 @@ struct LabelDataTextview_Numberpad_Float: View {
 	/// boxes read as the same size. Defaults to the original full-width behavior so every
 	/// other call site of this shared struct is unaffected.
 	var fixedWidth: Bool = false
+	/// Lowest value allowed, applied on focus loss — see LabelDataTextview_Numberpad_Int.minValue.
+	var minValue: Float? = nil
+	@FocusState private var isFocused: Bool
 	let functions: Functions = Functions()
 	var body: some View {
 		Text(label)
@@ -452,6 +514,8 @@ struct LabelDataTextview_Numberpad_Float: View {
 		if fixedWidth {
 			TextField("", value: $data, formatter: functions.DoubleFormatter, prompt: Text(label.replacingOccurrences(of: ":", with: "")))
 				.textViewModified_Medium()
+				.focused($isFocused)
+				.onChange(of: isFocused) { _, focused in clampToMinimum(focused) }
 #if !os(macOS)
 				.selectAllTextOnBeginEditing()
 				.keyboardType(.decimalPad)
@@ -459,10 +523,95 @@ struct LabelDataTextview_Numberpad_Float: View {
 		} else {
 			TextField("", value: $data, formatter: functions.DoubleFormatter, prompt: Text(label.replacingOccurrences(of: ":", with: "")))
 				.textViewModified()
+				.focused($isFocused)
+				.onChange(of: isFocused) { _, focused in clampToMinimum(focused) }
 #if !os(macOS)
 				.selectAllTextOnBeginEditing()
 				.keyboardType(.decimalPad)
 #endif
+		}
+	}
+	private func clampToMinimum(_ focused: Bool) {
+		if !focused, let minValue, data < minValue { data = minValue }
+	}
+}
+
+/// A tinted, outlined group of rows in a statistics or totals card, so each kind of figure
+/// (time and distance, fuel, cost, fluids) reads as its own block.
+struct StatsBox<Content: View>: View {
+	let title: String
+	let color: Color
+	@ViewBuilder let content: Content
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: 4) {
+			Text(title)
+				.font(.caption2.weight(.bold))
+				.foregroundStyle(color)
+			content
+		}
+		.padding(.horizontal, 10)
+		.padding(.vertical, 8)
+		.frame(maxWidth: .infinity, alignment: .leading)
+		.background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+		.overlay(RoundedRectangle(cornerRadius: 8).stroke(color.opacity(0.35), lineWidth: 1))
+	}
+}
+
+/// Fleet card picker, discounted price and the resulting totals, shared by the fuel log and
+/// the travel log's enroute stops. With no card chosen only the picker shows; the discount
+/// fields and the pump total / discount total / savings rows appear once a card is picked.
+struct FleetCardFields: View {
+	@Binding var card: String
+	@Binding var discountPrice: Float
+	/// Cards offered besides None / New Card…
+	let choices: [String]
+	let pumpPrice: Float
+	let quantity: Float
+	let unitLabel: String
+	/// Appends "/unit" to the Discount Price label; the travel log stops leave it off.
+	var showUnitInLabel: Bool = true
+	@State private var selection: String = "__none__"
+
+	private var options: [String] {
+		!card.isEmpty && !choices.contains(card) ? choices + [card] : choices
+	}
+	private var pumpTotal: Float { pumpPrice * quantity }
+	private var discountTotal: Float { discountPrice * quantity }
+
+	var body: some View {
+		VStack(spacing: 6) {
+			LabeledContent {
+				Picker("", selection: $selection) {
+					Text("— None —").tag("__none__")
+					ForEach(options, id: \.self) { Text($0).tag($0) }
+					Text("New Card...").tag("__new__")
+				}
+				.pickerStyle(.menu)
+				.fixedSize()
+			} label: {
+				Text("Fleet Card").textLabelModified()
+			}
+			if selection == "__new__" {
+				HStack { LabelDataTextview(label: "Card Name", data: $card, capitalizeWords: true) }
+			}
+			if selection != "__none__" {
+				HStack { LabelDataTextview_Numberpad_Currency(label: showUnitInLabel ? "Discount Price/\(unitLabel)" : "Discount Price", data: $discountPrice, fixedWidth: true) }
+				HStack { LabelDataCurrency(label: "Pump Total", data: pumpTotal, unit: "") }
+				HStack { LabelDataCurrency(label: "Discount Total", data: discountTotal, unit: "") }
+				HStack { LabelDataCurrency(label: "Savings", data: discountPrice > 0 ? pumpTotal - discountTotal : 0, unit: "") }
+			}
+		}
+		.onAppear { selection = card.isEmpty ? "__none__" : card }
+		.onChange(of: selection) { _, newValue in
+			if newValue == "__none__" || newValue == "__new__" { card = "" } else { card = newValue }
+			if newValue == "__none__" { discountPrice = 0 }
+		}
+		// Follows the card when the owner swaps it (linking a different fuel log, say).
+		.onChange(of: card) { _, newValue in
+			guard selection != "__new__" else { return }
+			let target = newValue.isEmpty ? "__none__" : newValue
+			if selection != target { selection = target }
 		}
 	}
 }
@@ -507,6 +656,10 @@ struct LabelDataTextview_Numberpad_Fuel: View {
 	/// Aviation/marine fluid checks for this stop — see FluidCheckList in 11 Enums.swift.
 	/// When supplied, the fixed bindings above are ignored inside the Fluid Checks sheet.
 	var checkedFluidItems: Binding<Set<String>>? = nil
+	/// Land only — per-tank fuel "stick" depths for this stop, see FluidCheckSheet.stickDepths.
+	var fuelStickDepths: Binding<[Float]>? = nil
+	/// The vehicle's tanks (name + fuel per depth unit) for the stick check.
+	var stickTanks: [StickTank] = []
 	@Binding var fuelDateTime: Date
 	@Binding var fuelImage1: Data?
 	@Binding var fuelImage2: Data?
@@ -531,6 +684,11 @@ struct LabelDataTextview_Numberpad_Fuel: View {
 	var defQuantityStart: Binding<Float>? = nil
 	/// Price per unit of DEF added at this stop.
 	var defPrice: Binding<Float>? = nil
+	/// Fleet card used at this stop and the discounted per-unit price. Supplied only for stops
+	/// that write a linked fuel log; `fleetCardChoices` lists the cards the picker offers.
+	var fleetCard: Binding<String>? = nil
+	var discountPrice: Binding<Float>? = nil
+	var fleetCardChoices: [String] = []
 	/// Multi-tank aircraft only (AeroTrax) — per-tank Added amount for this stop, persisted
 	/// onto the linked FuelLog1's own fuelTankNAdded fields (see add_editFuelRecord). A
 	/// fixed 6-element array (unused slots ignored) rather than 6 discrete bindings, to
@@ -563,6 +721,8 @@ struct LabelDataTextview_Numberpad_Fuel: View {
 	var isVehicleDiesel: Bool = false
 	/// `logId` of the fuel log this stop writes to. Empty means a new log is created on save.
 	var linkedLogId: Binding<String>? = nil
+	/// Name for the fuel log this stop will create. Offered only while no existing log is linked.
+	var newLogName: Binding<String>? = nil
 	/// Existing fuel logs the stop may be linked to instead of creating a new one.
 	var fuelLogChoices: [FuelLogChoice] = []
 	/// Called with the newly chosen `logId` so the owner can load that record's values.
@@ -600,14 +760,31 @@ struct LabelDataTextview_Numberpad_Fuel: View {
 	/// without having to open the sheet.
 	private var fluidChecksTitle: String {
 		let done: Int
-		if let items = checkedFluidItems {
+		if Vertical.current.id != .land, let items = checkedFluidItems {
 			done = items.wrappedValue.count
 		} else {
-			done = [oilChecked, engineCoolantChecked, secondaryCoolantChecked, powerSteeringChecked,
+			let fixed = [oilChecked, engineCoolantChecked, secondaryCoolantChecked, powerSteeringChecked,
 				 brakeFluidChecked, transmissionFluidChecked, rearAxleChecked, frontAxleChecked,
 				 fuelWaterSeparatorChecked, airSystemWaterBleedChecked].filter { $0 }.count
+			let stick = (fuelStickDepths != nil && checkedFluidItems?.wrappedValue.contains(FluidCheckList.landFuelStick) == true) ? 1 : 0
+			done = fixed + stick
 		}
 		return "Fluid Checks (\(done) completed)"
+	}
+
+	/// Fuel stop ended at "full": every tank is full, so enter each tank's full stick depth
+	/// (capacity ÷ fuel per depth unit) and tick the Fuel Tank Stick check so it shows in the popup.
+	/// Tanks missing a capacity or ratio are left as they are.
+	private func fillStickDepthsForFullTanks() {
+		guard isFuelStop, Vertical.current.id == .land, let fuelStickDepths, let checkedFluidItems else { return }
+		var depths = fuelStickDepths.wrappedValue
+		var filled = false
+		for (i, tank) in stickTanks.enumerated() where i < depths.count {
+			if let full = tank.fullDepth { depths[i] = full; filled = true }
+		}
+		guard filled else { return }
+		fuelStickDepths.wrappedValue = depths
+		checkedFluidItems.wrappedValue.insert(FluidCheckList.landFuelStick)
 	}
 
 	/// Fills the end-of-stop fuel quantity in from the level before fuelling plus the amount
@@ -774,6 +951,11 @@ struct LabelDataTextview_Numberpad_Fuel: View {
 						.accessibilityHint("Choose an existing fuel log to attach to this stop, or create a new one")
 					}
 				}
+				if dataFuelLog, let newLogName, (linkedLogId?.wrappedValue ?? "").isEmpty {
+					HStack {
+						LabelDataTextview(label: "New Fuel Log Name", data: newLogName, prompt: "Defaults to travel log name", capitalizeWords: true)
+					}
+				}
 				LabelDataPicker_DateTime(label: "Arrive                       ", data: $fuelDateTime)
 				if let fuelExitTime {
 					LabelDataPicker_DateTime(label: "Depart                       ", data: fuelExitTime, notEarlierThan: fuelDateTime)
@@ -904,16 +1086,16 @@ struct LabelDataTextview_Numberpad_Fuel: View {
 					}
 				}
 				if dataFuelLog {
-					Text("Price/\(label)")
+					Text("Pump Price")
 						.textLabelModified()
 					validatedField(isPriceValid) {
-						TextField("", value: $dataPrice, format: .currency(code: Locale.current.currency?.identifier ?? "USD"))
+						TextField("", value: $dataPrice, format: .currency(code: AppCurrency.code))
 							.textViewModified_Medium()
 #if !os(macOS)
 							.selectAllTextOnBeginEditing()
 							.keyboardType(.decimalPad)
 #endif
-							.accessibilityLabel("Fuel Price per \(label)")
+							.accessibilityLabel("Pump Price per \(label)")
 					}
 					if !isPriceValid {
 						Text("Price cannot be negative")
@@ -922,13 +1104,16 @@ struct LabelDataTextview_Numberpad_Fuel: View {
 					}
 				}
 			}
-			if dataFuelLog {
+			if dataFuelLog, let fleetCard, let discountPrice {
+				FleetCardFields(card: fleetCard, discountPrice: discountPrice, choices: fleetCardChoices, pumpPrice: dataPrice, quantity: dataQuantity, unitLabel: label, showUnitInLabel: false)
+			}
+			if dataFuelLog, (fleetCard?.wrappedValue ?? "").isEmpty {
 				HStack {
 					Spacer()
 					Text("Cost")
 						.textLabelModified()
 						.fixedSize()
-					Text(dataPrice * dataQuantity, format: .currency(code: Locale.current.currency?.identifier ?? "USD"))
+					Text(dataPrice * dataQuantity, format: .currency(code: AppCurrency.code))
 				}
 			}
 			if dataFuelLog, let fuelLevelEnd {
@@ -937,8 +1122,10 @@ struct LabelDataTextview_Numberpad_Fuel: View {
 					Picker_FuelLevel1(label: "Fuel Level End", data: fuelLevelEnd, data1: fuelCapacity, quantity: fuelQuantityEnd)
 						.onChange(of: fuelLevelEnd.wrappedValue) { _, newFraction in
 							fuelQuantityEnd?.wrappedValue = fuelCapacity * newFraction
+							if newFraction >= 1 { fillStickDepthsForFullTanks() }
 						}
 				}
+				if let fuelStickDepths { StickReadout(depths: fuelStickDepths.wrappedValue, tanks: stickTanks) }
 			}
 			if dataFuelLog {
 				VStack {
@@ -977,7 +1164,7 @@ struct LabelDataTextview_Numberpad_Fuel: View {
 								Text("Price/\(labelDEF)")
 									.textLabelModified()
 								validatedField(defPrice.wrappedValue >= 0) {
-									TextField("", value: defPrice, format: .currency(code: Locale.current.currency?.identifier ?? "USD"))
+									TextField("", value: defPrice, format: .currency(code: AppCurrency.code))
 										.textViewModified_Medium()
 #if !os(macOS)
 										.selectAllTextOnBeginEditing()
@@ -1038,7 +1225,7 @@ struct LabelDataTextview_Numberpad_Fuel: View {
 						.buttonStyle(.bordered)
 					}
 					.sheet(isPresented: $showFluidChecks) {
-						if let items = checkedFluidItems {
+						if Vertical.current.id != .land, let items = checkedFluidItems {
 							FluidCheckSheet(checkedItems: items)
 						} else {
 							FluidCheckSheet(
@@ -1052,6 +1239,9 @@ struct LabelDataTextview_Numberpad_Fuel: View {
 							frontAxleChecked: $frontAxleChecked,
 							fuelWaterSeparatorChecked: $fuelWaterSeparatorChecked,
 							airSystemWaterBleedChecked: $airSystemWaterBleedChecked,
+							checkedItems: checkedFluidItems,
+							stickDepths: fuelStickDepths,
+							stickTanks: stickTanks
 						)
 						}
 					}
@@ -1120,7 +1310,7 @@ struct LabelDataTextview_Currency_Float: View {
 	var body: some View {
 		Text(label)
 			.textLabelModified()
-		TextField("", value: $data, format: .currency(code: Locale.current.currency?.identifier ?? "USD"), prompt: Text(label.replacingOccurrences(of: ":", with: "")))
+		TextField("", value: $data, format: .currency(code: AppCurrency.code), prompt: Text(label.replacingOccurrences(of: ":", with: "")))
 			.textViewModified()
 #if !os(macOS)
 			.selectAllTextOnBeginEditing()
@@ -1159,14 +1349,14 @@ struct LabelDataTextview_Numberpad_Currency: View {
 		Text(label)
 			.textLabelModified()
 		if fixedWidth {
-			TextField("", value: $data, format: .currency(code: Locale.current.currency?.identifier ?? "USD"))
+			TextField("", value: $data, format: .currency(code: AppCurrency.code))
 				.textViewModified_Medium()
 #if !os(macOS)
 				.selectAllTextOnBeginEditing()
 				.keyboardType(.decimalPad)
 #endif
 		} else {
-			TextField("", value: $data, format: .currency(code: Locale.current.currency?.identifier ?? "USD"))
+			TextField("", value: $data, format: .currency(code: AppCurrency.code))
 				.textViewModified()
 #if !os(macOS)
 				.selectAllTextOnBeginEditing()
@@ -1265,8 +1455,66 @@ struct SafeArea_TitleNoGraphic_Modifier: ViewModifier {
 	}
 }
 
+// MARK: word capitalization for title-style text fields
+extension String {
+	/// Uppercases the first letter of each whitespace-separated word, leaving every other
+	/// character alone — so codes like "KPHL" and names like "McDonald's" aren't disturbed.
+	var capitalizingWordStarts: String {
+		var result = ""
+		var atWordStart = true
+		for ch in self {
+			result.append(atWordStart ? Character(String(ch).uppercased()) : ch)
+			atWordStart = ch.isWhitespace
+		}
+		return result
+	}
+}
+
+struct CapitalizeWordsModifier: ViewModifier {
+	@Binding var text: String
+	var enabled: Bool = true
+	func body(content: Content) -> some View {
+		if enabled {
+			content
+#if os(iOS)
+				.textInputAutocapitalization(.words)
+#endif
+				// macOS has no autocapitalization, so every platform also normalizes as typed.
+				.onChange(of: text) { _, newValue in
+					let capitalized = newValue.capitalizingWordStarts
+					if capitalized != newValue { text = capitalized }
+				}
+		} else {
+			content
+		}
+	}
+}
+
+struct UppercaseModifier: ViewModifier {
+	@Binding var text: String
+	var enabled: Bool = true
+	func body(content: Content) -> some View {
+		if enabled {
+			content
+#if os(iOS)
+				.textInputAutocapitalization(.characters)
+#endif
+				.onChange(of: text) { _, newValue in
+					let upper = newValue.uppercased()
+					if upper != newValue { text = upper }
+				}
+		} else {
+			content
+		}
+	}
+}
+
 // MARK: convenience extension for all modifiers
 extension View {
+	func uppercasing(_ text: Binding<String>, enabled: Bool = true) -> some View {
+		self.modifier(UppercaseModifier(text: text, enabled: enabled))}
+	func capitalizingWords(_ text: Binding<String>, enabled: Bool = true) -> some View {
+		self.modifier(CapitalizeWordsModifier(text: text, enabled: enabled))}
 	func textViewModified(with radius: CGFloat = 5) -> some View {
 		self.modifier(TextFieldModifier(corner: radius))}
 	func textViewModified_Short(with radius: CGFloat = 5) -> some View {
@@ -1388,6 +1636,27 @@ struct FluidsAddedSheet: View {
 	}
 }
 
+// MARK: - Fuel Tank Stick readout
+/// Read-only "Fuel Tank Stick  12 in (≈ 6 gal)" row shown under a fuel level once a stick depth has been
+/// entered in the Fluid Checks popup. Land only; renders nothing until a depth is entered.
+struct StickReadout: View {
+	var depths: [Float]
+	var tanks: [StickTank] = []
+
+	@Query(filter: #Predicate<Settings1> { $0.userName == "primary1" })
+	private var settingsQuery: [Settings1]
+
+	var body: some View {
+		if Vertical.current.id == .land {
+			let s = settingsQuery.first
+			let text = FluidCheckList.stickSummary(depths: depths, tanks: tanks, depthUnit: s?.unitDepth ?? "", fuelUnit: s?.unitVolumeFuel ?? "")
+			if !text.isEmpty {
+				HStack { LabelDataText(label: "Fuel Tank Stick", data: text) }
+			}
+		}
+	}
+}
+
 // MARK: - Fluid Check Sheet
 struct FluidCheckSheet: View {
 	@Environment(\.dismiss) private var dismiss
@@ -1412,6 +1681,17 @@ struct FluidCheckSheet: View {
 	/// is supplied, the fixed bindings are ignored entirely.
 	var checkedItems: Binding<Set<String>>? = nil
 
+	/// Land only — depth of fuel measured by "sticking" the tank. Supplying this (together
+	/// with `checkedItems`) adds the Fuel Tank Stick check beneath the fixed land checks.
+	var stickDepths: Binding<[Float]>? = nil
+	/// The vehicle's tanks — one depth entry (and quantity estimate) per tank.
+	var stickTanks: [StickTank] = []
+	private var tanksForStick: [StickTank] { stickTanks.isEmpty ? [StickTank(name: "Tank 1", perDepth: 0)] : stickTanks }
+	private var depthUnit: String {
+		let u = s?.unitDepth ?? ""
+		return u.isEmpty ? "in" : u
+	}
+
 	/// The vertical's full item list, filtered by whichever items the user has enabled in
 	/// Settings — same "hide the ones I don't need" idea as the land fluidChk_* Bools just
 	/// below, but backed by a single enabled-set per vertical instead of ten fixed fields.
@@ -1427,7 +1707,7 @@ struct FluidCheckSheet: View {
 		NavigationStack {
 			Form {
 				Section {
-					if let items = checkedItems {
+					if Vertical.current.id != .land, let items = checkedItems {
 						ForEach(enabledLabels, id: \.self) { label in
 							Toggle(label, isOn: Binding(
 								get: { items.wrappedValue.contains(label) },
@@ -1448,12 +1728,53 @@ struct FluidCheckSheet: View {
 						if let b = frontAxleChecked, s?.fluidChk_frontAxle ?? true { Toggle("Front Axle", isOn: b) }
 						if let b = fuelWaterSeparatorChecked, s?.fluidChk_fuelWaterSep ?? true { Toggle("Fuel/Water Separator", isOn: b) }
 						if let b = airSystemWaterBleedChecked, s?.fluidChk_airWaterBleed ?? true { Toggle("Air System Water Bleed", isOn: b) }
+							if let items = checkedItems, let depths = stickDepths, s?.fluidChk_fuelStick ?? true {
+								let label = FluidCheckList.landFuelStick
+								Toggle(label, isOn: Binding(
+									get: { items.wrappedValue.contains(label) },
+									set: { isOn in
+										if isOn { items.wrappedValue.insert(label) }
+										else { items.wrappedValue.remove(label) }
+									}
+								))
+								if items.wrappedValue.contains(label) {
+									ForEach(Array(tanksForStick.enumerated()), id: \.offset) { i, tank in
+										let depth = Binding<Float>(
+											get: { i < depths.wrappedValue.count ? depths.wrappedValue[i] : 0 },
+											set: { if i < depths.wrappedValue.count { depths.wrappedValue[i] = max(0, $0) } }
+										)
+										LabeledContent("\(tanksForStick.count > 1 ? tank.name + " " : "")Fuel Depth (\(depthUnit))") {
+											TextField("", value: depth, format: .number)
+												.labelsHidden()
+												.multilineTextAlignment(.trailing)
+												.frame(maxWidth: 100)
+									#if os(iOS)
+												.keyboardType(.decimalPad)
+									#endif
+										}
+										if let qty = FluidCheckList.estimatedQuantity(depth: depth.wrappedValue, perUnit: tank.perDepth) {
+											LabeledContent("\(tanksForStick.count > 1 ? tank.name + " " : "")Estimated Fuel", value: "≈ \(qty.formatted(.number.precision(.fractionLength(0...1)))) \(s?.unitVolumeFuel ?? "")")
+										}
+									}
+									if tanksForStick.count > 1 {
+										let total = tanksForStick.enumerated().reduce(Float(0)) { acc, e in
+											acc + (FluidCheckList.estimatedQuantity(depth: e.offset < depths.wrappedValue.count ? depths.wrappedValue[e.offset] : 0, perUnit: e.element.perDepth) ?? 0)
+										}
+										if total > 0 {
+											LabeledContent("Total Estimated Fuel", value: "≈ \(total.formatted(.number.precision(.fractionLength(0...1)))) \(s?.unitVolumeFuel ?? "")")
+										}
+									}
+								}
+							}
 					}
 				} header: {
 					Text("Mark fluids checked at this stop")
 				}
 			}
 			.navigationTitle("Fluid Checks")
+#if os(macOS)
+			.frame(minWidth: 400, minHeight: 460)
+#endif
 			.toolbar {
 				ToolbarItem(placement: .confirmationAction) {
 					Button("Done") { dismiss() }

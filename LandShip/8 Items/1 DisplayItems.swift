@@ -362,7 +362,8 @@ struct DisplayItems: View {
 	private func intervalDescription(for record: MxItems3) -> String {
 		var parts: [String] = []
 		if record.intervalMonths != 0 { parts.append("\(record.intervalMonths) mo") }
-		if record.intervalMiles != 0 { parts.append("\(record.intervalMiles) mi") }
+		if record.intervalMiles != 0 { let distanceUnit = PrefsFunctions().loadSettings(context: modelContext)?.unitDistance ?? ""
+			parts.append("\(record.intervalMiles.formatted()) \(distanceUnit.isEmpty ? "mi" : distanceUnit)") }
 		if record.intervalHours != 0 { parts.append("\(record.intervalHours.formatted(.number.precision(.fractionLength(0)))) hrs") }
 		return parts.joined(separator: " / ")
 	}

@@ -313,9 +313,9 @@ struct pdfReportService: View {
 		if let details = fieldGroup(nil, [
 			("Description", text(record.mxDescription)),
 			(Vertical.current.distanceMeterLabel, record.Miles != 0 ? NumberFormatter.localizedString(from: NSNumber(value: record.Miles), number: .decimal) : nil),
-			(Vertical.current.hoursMeterLabel, record.engHours != 0 ? String(format: "%.1f hrs", record.engHours) : nil),
+			(Vertical.current.hoursMeterLabel, record.engHours != 0 ? "\(localizedDecimal(record.engHours, 1)) hrs" : nil),
 			(record.customMeasureLabel.isEmpty ? "Custom" : record.customMeasureLabel,
-			 record.customMeasureValue != 0 ? "\(String(format: "%.1f", record.customMeasureValue)) \(record.customMeasureUnit)" : nil)
+			 record.customMeasureValue != 0 ? "\(localizedDecimal(record.customMeasureValue, 1)) \(record.customMeasureUnit)" : nil)
 		]) {
 			groups.append(details)
 		}

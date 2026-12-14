@@ -182,7 +182,7 @@ struct EditIVendors: View {
 				CardView {
 					VStack {
 						SectionText(label: "GENERAL")
-						HStack{LabelDataTextview(label: "Vendor Name", data: $vendorName)}
+						HStack{LabelDataTextview(label: "Vendor Name", data: $vendorName, capitalizeWords: true)}
 						Text("Renaming this vendor offers to update any records that reference it by name.")
 							.font(.caption)
 							.foregroundStyle(.secondary)
@@ -211,13 +211,13 @@ struct EditIVendors: View {
 				CardView {
 					VStack {
 						SectionText(label: "CONTACTS & ADDRESSES")
-						HStack{LabelDataTextview(label: "Contact 1", data: $vendorContact1)}
-						HStack{LabelDataTextview(label: "Contact 2", data: $vendorContact2)}
-						HStack{LabelDataTextview(label: "Contact 3", data: $vendorContact3)}
-						HStack{LabelDataTextview(label: "Address", data: $vendorAddress)}
-						HStack{LabelDataTextview(label: "City", data: $vendorCity)}
-						HStack{LabelDataTextview(label: "State", data: $vendorState)}
-						HStack{LabelDataTextview(label: "Zip", data: $vendorZip)}
+						HStack{LabelDataTextview(label: "Contact 1", data: $vendorContact1, capitalizeWords: true)}
+						HStack{LabelDataTextview(label: "Contact 2", data: $vendorContact2, capitalizeWords: true)}
+						HStack{LabelDataTextview(label: "Contact 3", data: $vendorContact3, capitalizeWords: true)}
+						HStack{LabelDataTextview(label: "Address", data: $vendorAddress, capitalizeWords: true)}
+						HStack{LabelDataTextview(label: "City", data: $vendorCity, capitalizeWords: true)}
+						HStack{LabelDataTextview(label: "State", data: $vendorState, capitalizeWords: true)}
+						HStack{LabelDataTextview(label: "Zip", data: $vendorZip, uppercase: true)}
 					}
 				}
 
@@ -229,6 +229,10 @@ struct EditIVendors: View {
 						HStack{LabelDataTextview(label: "Email", data: $vendorEmail)}
 						HStack{LabelDataTextview(label: "Website", data: $vendorWebsite)}
 					}
+				}
+				
+				CardView {
+					AttachmentsSection(ownerType: "Vendors1", ownerKey: dataSet.vendorName)
 				}
 				
 				// Vendor images with editable captions
@@ -300,7 +304,7 @@ struct EditIVendors: View {
 						isPresented: $showingRenameChoice,
 						titleVisibility: .visible
 					) {
-						Button("Update Linked Records") {
+						Button("Update Linked Attachments") {
 							renameLinkedRecords(from: dataSet.vendorName, to: trimmed(vendorName))
 							updateItem()
 							isEditing = false
@@ -311,7 +315,7 @@ struct EditIVendors: View {
 						}
 						Button("Cancel", role: .cancel) { }
 					} message: {
-						Text("Renaming \"\(dataSet.vendorName)\" to \"\(trimmed(vendorName))\" will break its links to other records unless they're updated to the new name. Update them now?")
+						Text("Renaming \"\(dataSet.vendorName)\" to \"\(trimmed(vendorName))\" will break its links to other records and attachments unless they're updated to the new name. Update them now?")
 					}
 				}
 			}
@@ -389,6 +393,10 @@ struct EditIVendors: View {
 						}
 					}
 					}
+				}
+				
+				CardView {
+					AttachmentsSection(ownerType: "Vendors1", ownerKey: dataSet.vendorName)
 				}
 				
 				// Vendor images (read-only) — hidden when no images are attached
@@ -546,6 +554,7 @@ struct EditIVendors: View {
 		if exists(FetchDescriptor<Additions>(predicate: #Predicate { $0.itemVendor == name })) { return true }
 		if exists(FetchDescriptor<Subscriptions>(predicate: #Predicate { $0.itemVendor == name })) { return true }
 		if exists(FetchDescriptor<ProjectList>(predicate: #Predicate { $0.itemVendor == name })) { return true }
+		if exists(FetchDescriptor<RecordAttachment>(predicate: #Predicate { $0.ownerType == "Vendors1" && $0.ownerKey == name })) { return true }
 		return false
 	}
 
@@ -567,6 +576,7 @@ struct EditIVendors: View {
 		rename(FetchDescriptor<Additions>(predicate: #Predicate { $0.itemVendor == oldName })) { $0.itemVendor = newName }
 		rename(FetchDescriptor<Subscriptions>(predicate: #Predicate { $0.itemVendor == oldName })) { $0.itemVendor = newName }
 		rename(FetchDescriptor<ProjectList>(predicate: #Predicate { $0.itemVendor == oldName })) { $0.itemVendor = newName }
+		rename(FetchDescriptor<RecordAttachment>(predicate: #Predicate { $0.ownerType == "Vendors1" && $0.ownerKey == oldName })) { $0.ownerKey = newName }
 
 		do {
 			try modelContext.save()

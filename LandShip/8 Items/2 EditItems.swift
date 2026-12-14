@@ -94,6 +94,8 @@ struct EditItems: View {
 	@State private var laborCost: Float = 0
 	@State private var intervalMonths: Int = 0
 	@State private var intervalMiles: Int = 0
+	// 0 = actual odometer, 1 = virtual odometer, 2 = both (see MxItems3.odometerBasis)
+	@State private var odometerBasis: Int = 0
 	@State private var intervalHours: Float = 0
 	@State private var part1: String = ""
 	@State private var part1Id: String = ""
@@ -141,15 +143,21 @@ struct EditItems: View {
 	// compute since-service and remaining-to-due metrics.
 	let prefsFunc: PrefsFunctions = PrefsFunctions()
 	@State private var units: [String] = Array(repeating: "", count: 13)
+	/// Distance unit name chosen in Settings (e.g. Miles, Kilometers), for labels
+	private var distanceName: String { functions.distanceName(unit(UnitIndex.distance)) }
 	private func unit(_ index: Int) -> String {
 		units.indices.contains(index) ? units[index] : ""
 	}
 	@State private var vehicleCurrentMiles: Int = 0
+	@State private var vehicleCurrentMilesVirtual: Int = 0
 	@State private var vehicleCurrentEngHours: Float = 0.0
 
 	// Last service and next due stats for this item+vehicle
 	@State private var lastServiceDate: Date? = nil
 	@State private var lastServiceMiles: Int = 0
+	@State private var lastServiceMilesVirtual: Int = 0
+	@State private var milesSinceServiceVirtual: Int = 0
+	@State private var milesRemainingToDueVirtual: Int = 0
 	@State private var lastServiceEngHours: Float = 0.0
 	@State private var milesSinceService: Int = 0
 	@State private var hoursSinceService: Float = 0.0
@@ -290,6 +298,7 @@ struct EditItems: View {
 		self._laborCost = State(initialValue: dataSet.laborCost)
 		self._intervalMonths = State(initialValue: dataSet.intervalMonths)
 		self._intervalMiles = State(initialValue: dataSet.intervalMiles)
+		self._odometerBasis = State(initialValue: dataSet.odometerBasis)
 		self._intervalHours = State(initialValue: dataSet.intervalHours)
 		
 		self._part1 = State(initialValue: dataSet.part1)
@@ -417,7 +426,7 @@ struct EditItems: View {
 				CardView {
 					VStack {
 						SectionText(label: "SERVICE ITEM DETAILS")
-						HStack{LabelDataTextview(label: "Item Name", data: $mxName)}
+						HStack{LabelDataTextview(label: "Item Name", data: $mxName, capitalizeWords: true)}
 							.onChange(of: mxName) { _, _ in
 								loadLastServiceForItem()
 							}
@@ -464,8 +473,22 @@ struct EditItems: View {
 						SectionText(label: "SERVICE COMPLETED AT")
 						HStack{LabelDataTextview_Numberpad_Int(label: "Interval Months", data: $intervalMonths)}
 							.onChange(of: intervalMonths) { _, _ in recomputeServiceStats() }
-						HStack{LabelDataTextview_Numberpad_Int(label: "Interval Miles", data: $intervalMiles)}
+						HStack{LabelDataTextview_Numberpad_Int(label: "Interval \(distanceName)", data: $intervalMiles)}
 							.onChange(of: intervalMiles) { _, _ in recomputeServiceStats() }
+						if intervalMiles > 0 && (vehicleCurrentMilesVirtual > 0 || odometerBasis != 0) {
+							HStack {
+								Text("Track Odometer")
+									.textLabelModified()
+								Picker("", selection: $odometerBasis) {
+									Text("Actual").tag(0)
+									Text("Virtual").tag(1)
+									Text("Both").tag(2)
+								}
+								.pickerStyle(.automatic)
+								.frame(maxWidth: .infinity, alignment: .trailing)
+							}
+							.onChange(of: odometerBasis) { _, _ in recomputeServiceStats() }
+						}
 						HStack{LabelDataTextview_Numberpad_Float(label: "Interval Hours", data: $intervalHours)}
 							.onChange(of: intervalHours) { _, _ in recomputeServiceStats() }
 
@@ -496,7 +519,7 @@ struct EditItems: View {
 								.textLabelModified()
 						}
 						if customMeasureLabelSelection == "__new__" {
-							HStack{LabelDataTextview(label: "Field Name", data: $customMeasureLabel)}
+							HStack{LabelDataTextview(label: "Field Name", data: $customMeasureLabel, capitalizeWords: true)}
 						}
 						if customMeasureLabelSelection != "__none__" {
 							HStack{LabelDataTextview(label: "Custom Field Unit", data: $customMeasureUnit)}
@@ -522,7 +545,7 @@ struct EditItems: View {
 							}
 							.frame(maxWidth: .infinity, alignment: .trailing)
 						}
-						HStack{LabelDataTextview(label: "Manual Entry", data: $part1)}
+						HStack{LabelDataTextview(label: "Manual Entry", data: $part1, capitalizeWords: true)}
 						HStack{LabelDataTextview_Numberpad_Float(label: "Quantity Used/Repair", data: $part1Qty)}
 						if let p = selectedPart1, p.inventoryTracked {
 							HStack{LabelDataText(label: "In Stock", data: "\(p.inventoryQuantityOnHand.formatted(.number.precision(.fractionLength(0...2)))) \(p.partUnit)")}
@@ -552,7 +575,7 @@ struct EditItems: View {
 								}
 								.frame(maxWidth: .infinity, alignment: .trailing)
 							}
-							HStack{LabelDataTextview(label: "Manual Entry", data: $part2)}
+							HStack{LabelDataTextview(label: "Manual Entry", data: $part2, capitalizeWords: true)}
 							HStack{LabelDataTextview_Numberpad_Float(label: "Quantity Used/Repair", data: $part2Qty)}
 							if let p = selectedPart2, p.inventoryTracked {
 								HStack{LabelDataText(label: "In Stock", data: "\(p.inventoryQuantityOnHand.formatted(.number.precision(.fractionLength(0...2)))) \(p.partUnit)")}
@@ -583,7 +606,7 @@ struct EditItems: View {
 								}
 								.frame(maxWidth: .infinity, alignment: .trailing)
 							}
-							HStack{LabelDataTextview(label: "Manual Entry", data: $part3)}
+							HStack{LabelDataTextview(label: "Manual Entry", data: $part3, capitalizeWords: true)}
 							HStack{LabelDataTextview_Numberpad_Float(label: "Quantity Used/Repair", data: $part3Qty)}
 							if let p = selectedPart3, p.inventoryTracked {
 								HStack{LabelDataText(label: "In Stock", data: "\(p.inventoryQuantityOnHand.formatted(.number.precision(.fractionLength(0...2)))) \(p.partUnit)")}
@@ -614,7 +637,7 @@ struct EditItems: View {
 								}
 								.frame(maxWidth: .infinity, alignment: .trailing)
 							}
-							HStack{LabelDataTextview(label: "Manual Entry", data: $part4)}
+							HStack{LabelDataTextview(label: "Manual Entry", data: $part4, capitalizeWords: true)}
 							HStack{LabelDataTextview_Numberpad_Float(label: "Quantity Used/Repair", data: $part4Qty)}
 							if let p = selectedPart4, p.inventoryTracked {
 								HStack{LabelDataText(label: "In Stock", data: "\(p.inventoryQuantityOnHand.formatted(.number.precision(.fractionLength(0...2)))) \(p.partUnit)")}
@@ -645,7 +668,7 @@ struct EditItems: View {
 								}
 								.frame(maxWidth: .infinity, alignment: .trailing)
 							}
-							HStack{LabelDataTextview(label: "Manual Entry", data: $part5)}
+							HStack{LabelDataTextview(label: "Manual Entry", data: $part5, capitalizeWords: true)}
 							HStack{LabelDataTextview_Numberpad_Float(label: "Quantity Used/Repair", data: $part5Qty)}
 							if let p = selectedPart5, p.inventoryTracked {
 								HStack{LabelDataText(label: "In Stock", data: "\(p.inventoryQuantityOnHand.formatted(.number.precision(.fractionLength(0...2)))) \(p.partUnit)")}
@@ -690,7 +713,7 @@ struct EditItems: View {
 							Text("Database Item")
 								.textLabelModified()
 						}
-						HStack{LabelDataTextview(label: "Manual Item", data: $subItem1)}
+						HStack{LabelDataTextview(label: "Manual Item", data: $subItem1, capitalizeWords: true)}
 						HStack{LabelDataTextview(label: "Description", data: $subItem1Description)}
 						HStack{LabelDataTextview_Numberpad_Currency(label: "Labor Cost", data: $subItem1LaborCost)}
 						LabelDataTextview_MultiLine(label: "Comments", data: $subItem1Comments)
@@ -719,7 +742,7 @@ struct EditItems: View {
 								Text("Database Item")
 									.textLabelModified()
 							}
-							HStack{LabelDataTextview(label: "Manual Item", data: $subItem2)}
+							HStack{LabelDataTextview(label: "Manual Item", data: $subItem2, capitalizeWords: true)}
 							HStack{LabelDataTextview(label: "Description", data: $subItem2Description)}
 							HStack{LabelDataTextview_Numberpad_Currency(label: "Labor Cost", data: $subItem2LaborCost)}
 							LabelDataTextview_MultiLine(label: "Comments", data: $subItem2Comments)
@@ -749,7 +772,7 @@ struct EditItems: View {
 								Text("Database Item")
 									.textLabelModified()
 							}
-							HStack{LabelDataTextview(label: "Manual Item", data: $subItem3)}
+							HStack{LabelDataTextview(label: "Manual Item", data: $subItem3, capitalizeWords: true)}
 							HStack{LabelDataTextview(label: "Description", data: $subItem3Description)}
 							HStack{LabelDataTextview_Numberpad_Currency(label: "Labor Cost", data: $subItem3LaborCost)}
 							LabelDataTextview_MultiLine(label: "Comments", data: $subItem3Comments)
@@ -779,7 +802,7 @@ struct EditItems: View {
 								Text("Database Item")
 									.textLabelModified()
 							}
-							HStack{LabelDataTextview(label: "Manual Item", data: $subItem4)}
+							HStack{LabelDataTextview(label: "Manual Item", data: $subItem4, capitalizeWords: true)}
 							HStack{LabelDataTextview(label: "Description", data: $subItem4Description)}
 							HStack{LabelDataTextview_Numberpad_Currency(label: "Labor Cost", data: $subItem4LaborCost)}
 							LabelDataTextview_MultiLine(label: "Comments", data: $subItem4Comments)
@@ -809,7 +832,7 @@ struct EditItems: View {
 								Text("Database Item")
 									.textLabelModified()
 							}
-							HStack{LabelDataTextview(label: "Manual Item", data: $subItem5)}
+							HStack{LabelDataTextview(label: "Manual Item", data: $subItem5, capitalizeWords: true)}
 							HStack{LabelDataTextview(label: "Description", data: $subItem5Description)}
 							HStack{LabelDataTextview_Numberpad_Currency(label: "Labor Cost", data: $subItem5LaborCost)}
 							LabelDataTextview_MultiLine(label: "Comments", data: $subItem5Comments)
@@ -844,7 +867,10 @@ struct EditItems: View {
 						SectionText(label: "SERVICE ITEM & \(Vertical.current.assetSingular.uppercased()) STATS")
 						HStack{LabelDataText(label: Vertical.current.assetSingular, data: Functions().getVehicleDisplayName(vehicleId: vehicleId.isEmpty ? dataSet.vehicleId : vehicleId, context: modelContext))}
 						if vehicleCurrentMiles > 0 {
-							HStack{LabelDataText(label: "Current Odometer", data: "\(vehicleCurrentMiles) \(unit(UnitIndex.distance))")}
+							HStack{LabelDataText(label: "Current Odometer", data: "\(vehicleCurrentMiles.formatted()) \(unit(UnitIndex.distance))")}
+						}
+						if vehicleCurrentMilesVirtual > 0 {
+							HStack{LabelDataText(label: "Current Odometer (Virtual)", data: "\(vehicleCurrentMilesVirtual.formatted()) \(unit(UnitIndex.distance))")}
 						}
 						if vehicleCurrentEngHours > 0 {
 							HStack{LabelDataNumber(label: "Current Engine Hours", data: vehicleCurrentEngHours, fractionalLength: 1)}
@@ -857,13 +883,19 @@ struct EditItems: View {
 							HStack{LabelDataText(label: "Last Service", data: "No record found")}
 						}
 						if lastServiceMiles > 0 {
-							HStack{LabelDataText(label: "Miles at Last Service", data: "\(lastServiceMiles) \(unit(UnitIndex.distance))")}
+							HStack{LabelDataText(label: "\(distanceName) at Last Service", data: "\(lastServiceMiles.formatted()) \(unit(UnitIndex.distance))")}
+						}
+						if lastServiceMilesVirtual > 0 {
+							HStack{LabelDataText(label: "Virtual \(distanceName) at Last Service", data: "\(lastServiceMilesVirtual.formatted()) \(unit(UnitIndex.distance))")}
 						}
 						if lastServiceEngHours > 0 {
 							HStack{LabelDataNumber(label: "Engine Hours at Last", data: lastServiceEngHours, fractionalLength: 1)}
 						}
 						if lastServiceMiles > 0 && vehicleCurrentMiles >= lastServiceMiles {
-							HStack{LabelDataText(label: "Miles Since Service", data: "\(milesSinceService) \(unit(UnitIndex.distance))")}
+							HStack{LabelDataText(label: "\(distanceName) Since Service", data: "\(milesSinceService.formatted()) \(unit(UnitIndex.distance))")}
+						}
+						if lastServiceMilesVirtual > 0 && vehicleCurrentMilesVirtual >= lastServiceMilesVirtual {
+							HStack{LabelDataText(label: "Virtual \(distanceName) Since Service", data: "\(milesSinceServiceVirtual.formatted()) \(unit(UnitIndex.distance))")}
 						}
 						if lastServiceEngHours > 0 && vehicleCurrentEngHours >= lastServiceEngHours {
 							HStack{LabelDataNumber(label: "Hours Since Service", data: hoursSinceService, fractionalLength: 1)}
@@ -875,8 +907,13 @@ struct EditItems: View {
 						if intervalMiles > 0 || intervalMonths > 0 || intervalHours > 0 {
 							HStack{LabelDataText(label: "Service Item", data: mxName.isEmpty ? dataSet.mxName : mxName)}
 							if intervalMiles > 0 {
-								HStack{LabelDataText(label: "Interval (Miles)", data: "\(intervalMiles) \(unit(UnitIndex.distance))")}
-								HStack{LabelDataText(label: "Remaining \(Vertical.current.distanceMeterLabel)", data: "\(max(0, milesRemainingToDue)) \(unit(UnitIndex.distance))")}
+								HStack{LabelDataText(label: "Interval (\(distanceName))", data: "\(intervalMiles) \(unit(UnitIndex.distance))")}
+								if odometerBasis != 1 {
+									HStack{LabelDataText(label: "Remaining \(Vertical.current.distanceMeterLabel)", data: "\(max(0, milesRemainingToDue).formatted()) \(unit(UnitIndex.distance))")}
+								}
+								if odometerBasis != 0 {
+									HStack{LabelDataText(label: "Remaining (Virtual)", data: "\(max(0, milesRemainingToDueVirtual).formatted()) \(unit(UnitIndex.distance))")}
+								}
 							}
 							if intervalHours > 0 {
 								HStack{LabelDataNumber(label: "Interval (Hours)", data: intervalHours, fractionalLength: 1)}
@@ -896,6 +933,10 @@ struct EditItems: View {
 					}
 				}
 				
+				CardView {
+					AttachmentsSection(ownerType: "MxItems3", ownerKey: dataSet.mxName)
+				}
+
 				// Optional reference images for the service item.
 				CardView {
 					VStack {
@@ -1019,7 +1060,7 @@ struct EditItems: View {
 						isPresented: $showingRenameChoice,
 						titleVisibility: .visible
 					) {
-						Button("Update Linked Records") {
+						Button("Update Linked Attachments") {
 							renameLinkedRecords(from: dataSet.mxName, to: trimmed(mxName))
 							updateItem()
 							isEditing.toggle()
@@ -1030,7 +1071,7 @@ struct EditItems: View {
 						}
 						Button("Cancel", role: .cancel) { }
 					} message: {
-						Text("Renaming \"\(dataSet.mxName)\" to \"\(trimmed(mxName))\" will break its links to service records unless they're updated to the new name. Update them now?")
+						Text("Renaming \"\(dataSet.mxName)\" to \"\(trimmed(mxName))\" will break its links to service records and attachments unless they're updated to the new name. Update them now?")
 					}
 				}
 			}
@@ -1079,7 +1120,7 @@ struct EditItems: View {
 					VStack{
 						SectionText(label: "SERVICE INTERVALS")
 						if dataSet.intervalMiles > 0 {
-							HStack{LabelDataMeasurement(label: "Miles:", unit: .miles, data: Double(dataSet.intervalMiles))}
+							HStack{LabelDataText(label: "\(distanceName):", data: "\(dataSet.intervalMiles.formatted()) \(unit(UnitIndex.distance))")}
 						}
 						if dataSet.intervalHours > 0 {
 							HStack{LabelDataNumber(label: "Engine Hours:", data: Float(dataSet.intervalHours), fractionalLength: 1)}
@@ -1244,7 +1285,10 @@ struct EditItems: View {
 						SectionText(label: "SERVICE ITEM & \(Vertical.current.assetSingular.uppercased()) STATS")
 						HStack{LabelDataText(label: Vertical.current.assetSingular, data: Functions().getVehicleDisplayName(vehicleId: dataSet.vehicleId, context: modelContext))}
 						if vehicleCurrentMiles > 0 {
-							HStack{LabelDataText(label: "Current Odometer", data: "\(vehicleCurrentMiles) \(unit(UnitIndex.distance))")}
+							HStack{LabelDataText(label: "Current Odometer", data: "\(vehicleCurrentMiles.formatted()) \(unit(UnitIndex.distance))")}
+						}
+						if vehicleCurrentMilesVirtual > 0 {
+							HStack{LabelDataText(label: "Current Odometer (Virtual)", data: "\(vehicleCurrentMilesVirtual.formatted()) \(unit(UnitIndex.distance))")}
 						}
 						if vehicleCurrentEngHours > 0 {
 							HStack{LabelDataNumber(label: "Current Engine Hours", data: vehicleCurrentEngHours, fractionalLength: 1)}
@@ -1257,13 +1301,19 @@ struct EditItems: View {
 							HStack{LabelDataText(label: "Last Service", data: "No record found")}
 						}
 						if lastServiceMiles > 0 {
-							HStack{LabelDataText(label: "Miles at Last Service", data: "\(lastServiceMiles) \(unit(UnitIndex.distance))")}
+							HStack{LabelDataText(label: "\(distanceName) at Last Service", data: "\(lastServiceMiles.formatted()) \(unit(UnitIndex.distance))")}
+						}
+						if lastServiceMilesVirtual > 0 {
+							HStack{LabelDataText(label: "Virtual \(distanceName) at Last Service", data: "\(lastServiceMilesVirtual.formatted()) \(unit(UnitIndex.distance))")}
 						}
 						if lastServiceEngHours > 0 {
 							HStack{LabelDataNumber(label: "Engine Hours at Last", data: lastServiceEngHours, fractionalLength: 1)}
 						}
 						if lastServiceMiles > 0 && vehicleCurrentMiles >= lastServiceMiles {
-							HStack{LabelDataText(label: "Miles Since Service", data: "\(milesSinceService) \(unit(UnitIndex.distance))")}
+							HStack{LabelDataText(label: "\(distanceName) Since Service", data: "\(milesSinceService.formatted()) \(unit(UnitIndex.distance))")}
+						}
+						if lastServiceMilesVirtual > 0 && vehicleCurrentMilesVirtual >= lastServiceMilesVirtual {
+							HStack{LabelDataText(label: "Virtual \(distanceName) Since Service", data: "\(milesSinceServiceVirtual.formatted()) \(unit(UnitIndex.distance))")}
 						}
 						if lastServiceEngHours > 0 && vehicleCurrentEngHours >= lastServiceEngHours {
 							HStack{LabelDataNumber(label: "Hours Since Service", data: hoursSinceService, fractionalLength: 1)}
@@ -1272,8 +1322,13 @@ struct EditItems: View {
 						if dataSet.intervalMiles > 0 || dataSet.intervalMonths > 0 || dataSet.intervalHours > 0 {
 							HStack{LabelDataText(label: "Service Item", data: dataSet.mxName)}
 							if dataSet.intervalMiles > 0 {
-								HStack{LabelDataText(label: "Interval (Miles)", data: "\(dataSet.intervalMiles) \(unit(UnitIndex.distance))")}
-								HStack{LabelDataText(label: "Remaining \(Vertical.current.distanceMeterLabel)", data: "\(max(0, milesRemainingToDue)) \(unit(UnitIndex.distance))")}
+								HStack{LabelDataText(label: "Interval (\(distanceName))", data: "\(dataSet.intervalMiles) \(unit(UnitIndex.distance))")}
+								if odometerBasis != 1 {
+									HStack{LabelDataText(label: "Remaining \(Vertical.current.distanceMeterLabel)", data: "\(max(0, milesRemainingToDue).formatted()) \(unit(UnitIndex.distance))")}
+								}
+								if odometerBasis != 0 {
+									HStack{LabelDataText(label: "Remaining (Virtual)", data: "\(max(0, milesRemainingToDueVirtual).formatted()) \(unit(UnitIndex.distance))")}
+								}
 							}
 							if dataSet.intervalHours > 0 {
 								HStack{LabelDataNumber(label: "Interval (Hours)", data: dataSet.intervalHours, fractionalLength: 1)}
@@ -1293,6 +1348,10 @@ struct EditItems: View {
 					}
 				}
 				
+				CardView {
+					AttachmentsSection(ownerType: "MxItems3", ownerKey: dataSet.mxName)
+				}
+
 				// Reference images displayed in read-only mode — hidden when none attached.
 				if hasGraphics {
 					CardView {
@@ -1418,6 +1477,7 @@ struct EditItems: View {
 		dataSet.laborCost = laborCost
 		dataSet.intervalMonths = intervalMonths
 		dataSet.intervalMiles = intervalMiles
+		dataSet.odometerBasis = odometerBasis
 		dataSet.intervalHours = intervalHours
 		dataSet.part1 = part1
 		dataSet.part1Id = part1Id
@@ -1567,6 +1627,7 @@ struct EditItems: View {
 		if matches(FetchDescriptor<MxItems3>(predicate: #Predicate<MxItems3> { $0.subItem3 == name || $0.subItem3Id == name })) { return true }
 		if matches(FetchDescriptor<MxItems3>(predicate: #Predicate<MxItems3> { $0.subItem4 == name || $0.subItem4Id == name })) { return true }
 		if matches(FetchDescriptor<MxItems3>(predicate: #Predicate<MxItems3> { $0.subItem5 == name || $0.subItem5Id == name })) { return true }
+		if matches(FetchDescriptor<RecordAttachment>(predicate: #Predicate<RecordAttachment> { $0.ownerType == "MxItems3" && $0.ownerKey == name })) { return true }
 		return false
 	}
 
@@ -1608,6 +1669,7 @@ struct EditItems: View {
 		apply(FetchDescriptor<MxItems3>(predicate: #Predicate { $0.subItem4Id == oldName })) { $0.subItem4Id = newName }
 		apply(FetchDescriptor<MxItems3>(predicate: #Predicate { $0.subItem5 == oldName })) { $0.subItem5 = newName }
 		apply(FetchDescriptor<MxItems3>(predicate: #Predicate { $0.subItem5Id == oldName })) { $0.subItem5Id = newName }
+		apply(FetchDescriptor<RecordAttachment>(predicate: #Predicate { $0.ownerType == "MxItems3" && $0.ownerKey == oldName })) { $0.ownerKey = newName }
 
 		do {
 			try modelContext.save()
@@ -1796,9 +1858,11 @@ struct EditItems: View {
 		let id = (vehicleId.isEmpty ? dataSet.vehicleId : vehicleId)
 		if let details = functions.loadVehicleDetails(context: modelContext, vehicleId: id) {
 			vehicleCurrentMiles = details.mileage
+			vehicleCurrentMilesVirtual = details.mileageVirtual
 			vehicleCurrentEngHours = details.engHours
 		} else {
 			vehicleCurrentMiles = 0
+			vehicleCurrentMilesVirtual = 0
 			vehicleCurrentEngHours = 0
 		}
 		recomputeServiceStats()
@@ -1812,6 +1876,7 @@ struct EditItems: View {
 		guard !vId.isEmpty, !itemName.isEmpty else {
 			lastServiceDate = nil
 			lastServiceMiles = 0
+			lastServiceMilesVirtual = 0
 			lastServiceEngHours = 0
 			recomputeServiceStats()
 			return
@@ -1825,15 +1890,18 @@ struct EditItems: View {
 			if let rec = try modelContext.fetch(fd).first {
 				lastServiceDate = rec.mxDate
 				lastServiceMiles = rec.Miles
+				lastServiceMilesVirtual = rec.milesVirtual
 				lastServiceEngHours = rec.engHours
 			} else {
 				lastServiceDate = nil
 				lastServiceMiles = 0
+				lastServiceMilesVirtual = 0
 				lastServiceEngHours = 0
 			}
 		} catch {
 			lastServiceDate = nil
 			lastServiceMiles = 0
+			lastServiceMilesVirtual = 0
 			lastServiceEngHours = 0
 		}
 		recomputeServiceStats()
@@ -1848,6 +1916,11 @@ struct EditItems: View {
 		} else {
 			milesSinceService = 0
 		}
+		if lastServiceMilesVirtual > 0 && vehicleCurrentMilesVirtual >= lastServiceMilesVirtual {
+			milesSinceServiceVirtual = max(0, vehicleCurrentMilesVirtual - lastServiceMilesVirtual)
+		} else {
+			milesSinceServiceVirtual = 0
+		}
 		if lastServiceEngHours > 0 && vehicleCurrentEngHours >= lastServiceEngHours {
 			hoursSinceService = max(0, vehicleCurrentEngHours - lastServiceEngHours)
 		} else {
@@ -1859,6 +1932,7 @@ struct EditItems: View {
 		} else {
 			milesRemainingToDue = 0
 		}
+		milesRemainingToDueVirtual = intervalMiles > 0 ? max(0, intervalMiles - milesSinceServiceVirtual) : 0
 		if intervalHours > 0 {
 			hoursRemainingToDue = max(0, intervalHours - hoursSinceService)
 		} else {

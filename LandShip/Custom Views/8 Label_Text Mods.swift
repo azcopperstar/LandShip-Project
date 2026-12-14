@@ -121,6 +121,7 @@ struct LabelDataText: View {
 		Text(label)
 			.textLabelModified()
 		Text(data)
+			.multilineTextAlignment(.trailing)
 			.frame(maxWidth: .infinity, alignment: .trailing)
 	}
 }
@@ -217,7 +218,7 @@ struct LabelDataCurrency: View {
 	let label: String
 	let data: Float
 	let unit: String //used to display posible units (qt, each...)
-	let systemCurrency = Locale.current.currency?.identifier ?? "USD"
+	let systemCurrency = AppCurrency.code
 	var body: some View {
 		HStack{
 			Text(label)

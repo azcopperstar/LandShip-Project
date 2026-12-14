@@ -61,10 +61,10 @@ struct RecentServiceCard: View {
 							Spacer()
 							VStack(alignment: .trailing, spacing: 2) {
 								if rec.miles > 0 {
-									Text("\(rec.miles) \(distanceUnit)").font(.caption)
+									Text("\(rec.miles.formatted()) \(distanceUnit)").font(.caption)
 								}
 								if rec.hours > 0 {
-									Text(String(format: "%.1f h", rec.hours)).font(.caption)
+									Text("\(localizedDecimal(rec.hours, 1)) h").font(.caption)
 								}
 							}
 						}

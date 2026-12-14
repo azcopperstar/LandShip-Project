@@ -87,10 +87,10 @@ struct EditPilotLogbookEntry: View {
 							.textLabelModified()
 					}
 					if selectedVehicle == nil {
-						HStack { LabelDataTextview(label: "Aircraft (not in fleet)", data: $aircraftIdentifier) }
+						HStack { LabelDataTextview(label: "Aircraft (not in fleet)", data: $aircraftIdentifier, uppercase: true) }
 					}
-					HStack { LabelDataTextview(label: "Departure", data: $departureLocation) }
-					HStack { LabelDataTextview(label: "Arrival", data: $arrivalLocation) }
+					HStack { LabelDataTextview(label: "Departure", data: $departureLocation, capitalizeWords: true) }
+					HStack { LabelDataTextview(label: "Arrival", data: $arrivalLocation, capitalizeWords: true) }
 				}
 			}
 

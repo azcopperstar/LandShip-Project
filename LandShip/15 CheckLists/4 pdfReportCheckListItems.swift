@@ -21,6 +21,12 @@ import UIKit
 
 private struct CheckListItemData: Sendable {
 	let itemName: String
+	let itemResponse: String
+	let itemSeparator: String
+	let challengeColorHex: String
+	let responseColorHex: String
+	let challengeBold: Bool
+	let responseBold: Bool
 	let itemDescription: String
 	let itemNotes: String
 	let itemCompleted: Bool
@@ -31,6 +37,12 @@ private struct CheckListItemData: Sendable {
 	
 	init(from item: CheckListItem) {
 		self.itemName = item.itemName
+		self.itemResponse = item.itemResponse
+		self.itemSeparator = item.itemSeparator
+		self.challengeColorHex = item.challengeColorHex
+		self.responseColorHex = item.responseColorHex
+		self.challengeBold = item.challengeBold
+		self.responseBold = item.responseBold
 		self.itemDescription = item.itemDescription
 		self.itemNotes = item.itemNotes
 		self.itemCompleted = item.itemCompleted
@@ -39,6 +51,43 @@ private struct CheckListItemData: Sendable {
 		self.parentItemUUID = item.parentItemUUID
 		self.hasSubItems = item.hasSubItems
 	}
+	
+	/// Challenge, separator and response as one string, for measuring and plain drawing.
+	var displayText: String {
+		itemName + checklistSeparatorText(itemSeparator, response: itemResponse) + itemResponse
+	}
+	
+	/// Per-part colors for drawing (nil = use the line's own color). Completed lines draw gray.
+	nonisolated func segments(checkmark: String) -> [(text: String, color: PlatformColor?, bold: Bool)]? {
+		guard !itemResponse.isEmpty || !challengeColorHex.isEmpty || challengeBold else { return nil }
+		let challenge = challengeColorHex.isEmpty ? nil : pdfSegmentColor(challengeColorHex)
+		let response = responseColorHex.isEmpty ? nil : pdfSegmentColor(responseColorHex)
+		return [
+			("\(checkmark) ", nil, false),
+			(itemName, challenge, challengeBold),
+			(checklistSeparatorText(itemSeparator, response: itemResponse), challenge, challengeBold),
+			(itemResponse, response, responseBold)
+		]
+	}
+}
+
+nonisolated private func pdfSegmentColor(_ hex: String) -> PlatformColor? {
+	var h = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+	h = h.hasPrefix("#") ? String(h.dropFirst()) : h
+	guard h.count == 6 || h.count == 8 else { return nil }
+	var value: UInt64 = 0
+	guard Scanner(string: h).scanHexInt64(&value) else { return nil }
+	let r, g, b: CGFloat
+	if h.count == 8 {
+		r = CGFloat((value >> 24) & 0xFF) / 255
+		g = CGFloat((value >> 16) & 0xFF) / 255
+		b = CGFloat((value >> 8) & 0xFF) / 255
+	} else {
+		r = CGFloat((value >> 16) & 0xFF) / 255
+		g = CGFloat((value >> 8) & 0xFF) / 255
+		b = CGFloat(value & 0xFF) / 255
+	}
+	return PlatformColor(red: r, green: g, blue: b, alpha: 1)
 }
 
 /// Per-checklist PDF styling captured on the main thread for background rendering.
@@ -227,14 +276,14 @@ struct pdfReportCheckListItems: View {
 			"Checklist Name", Vertical.current.assetSingular, "\(Vertical.current.assetSingular) Display Name", "Checklist Category",
 			"Inactive", "Created At", "Updated At", "Item Name", "Item Description", "Item Notes",
 			"Item Completed", "Completed At", "Order Index", "Item ID", "Parent Item ID", "Has Sub-Items", "Sub-Items Section Name",
-			"Image 1 Description"
+			"Image 1 Description", "Item Response", "Item Separator", "Challenge Color", "Response Color", "Challenge Bold", "Response Bold"
 		]
 		let rows: [[String]] = items.map { item in
 			[
 				checklist.checklistName, checklist.vehicleId, vehicleName, checklist.category,
 				CSVField.bool(item.inactive), CSVField.date(item.createdAt), CSVField.date(item.updatedAt), item.itemName, item.itemDescription, item.itemNotes,
 				CSVField.bool(item.itemCompleted), CSVField.date(item.completedAt), CSVField.int(item.orderIndex), item.itemID, item.parentItemUUID ?? "", CSVField.bool(item.hasSubItems), item.subItemsSectionName,
-				item.image1Description
+				item.image1Description, item.itemResponse, item.itemSeparator, item.challengeColorHex, item.responseColorHex, CSVField.bool(item.challengeBold), CSVField.bool(item.responseBold)
 			]
 		}
 		return CSVBuilder.build(headers: headers, rows: rows)
@@ -402,7 +451,7 @@ struct pdfReportCheckListItems: View {
 		// Render each parent item and its sub-items
 		for (item, subItems) in parentItems {
 			let checkmark = item.itemCompleted ? "✓" : "☐"
-			let itemText = "\(checkmark) \(item.itemName)"
+			let itemText = "\(checkmark) \(item.displayText)"
 			
 			// Parent item with bold font if it has sub-items
 			let itemFont = (item.hasSubItems || style.itemBold) ? NSFont.boldSystemFont(ofSize: style.itemFontSize) : NSFont.systemFont(ofSize: style.itemFontSize)
@@ -454,6 +503,7 @@ struct pdfReportCheckListItems: View {
 			
 			pages[pages.count - 1].append(PDFElement(
 				text: itemText,
+				segments: item.itemCompleted ? nil : item.segments(checkmark: checkmark),
 				font: itemFont,
 				color: item.itemCompleted ? .gray : itemColor,
 				backgroundColor: nil,
@@ -490,7 +540,7 @@ struct pdfReportCheckListItems: View {
 			// Render sub-items with indentation
 			for subItem in subItems {
 				let subCheckmark = subItem.itemCompleted ? "✓" : "☐"
-				let subItemText = "\(subCheckmark) \(subItem.itemName)"
+				let subItemText = "\(subCheckmark) \(subItem.displayText)"
 				
 				// Calculate actual height needed for sub-item text
 				let subItemFont = style.subItemBold ? NSFont.boldSystemFont(ofSize: style.subItemFontSize) : NSFont.systemFont(ofSize: style.subItemFontSize)
@@ -540,6 +590,7 @@ struct pdfReportCheckListItems: View {
 				// Sub-item with indentation (30 points indent)
 				pages[pages.count - 1].append(PDFElement(
 					text: subItemText,
+					segments: subItem.itemCompleted ? nil : subItem.segments(checkmark: subCheckmark),
 					font: subItemFont,
 					color: subItem.itemCompleted ? .gray : subItemColor,
 					backgroundColor: nil,
@@ -730,7 +781,7 @@ struct pdfReportCheckListItems: View {
 		// Render each parent item and its sub-items
 		for (item, subItems) in parentItems {
 			let checkmark = item.itemCompleted ? "✓" : "☐"
-			let itemText = "\(checkmark) \(item.itemName)"
+			let itemText = "\(checkmark) \(item.displayText)"
 			
 			// Parent item with bold font if it has sub-items
 			let itemFont = (item.hasSubItems || style.itemBold) ? UIFont.boldSystemFont(ofSize: style.itemFontSize) : UIFont.systemFont(ofSize: style.itemFontSize)
@@ -782,6 +833,7 @@ struct pdfReportCheckListItems: View {
 			
 			pages[pages.count - 1].append(PDFElement(
 				text: itemText,
+				segments: item.itemCompleted ? nil : item.segments(checkmark: checkmark),
 				font: itemFont,
 				color: item.itemCompleted ? .gray : itemColor,
 				backgroundColor: nil,
@@ -818,7 +870,7 @@ struct pdfReportCheckListItems: View {
 			// Render sub-items with indentation
 			for subItem in subItems {
 				let subCheckmark = subItem.itemCompleted ? "✓" : "☐"
-				let subItemText = "\(subCheckmark) \(subItem.itemName)"
+				let subItemText = "\(subCheckmark) \(subItem.displayText)"
 				
 				// Calculate actual height needed for sub-item text
 				let subItemFont = style.subItemBold ? UIFont.boldSystemFont(ofSize: style.subItemFontSize) : UIFont.systemFont(ofSize: style.subItemFontSize)
@@ -868,6 +920,7 @@ struct pdfReportCheckListItems: View {
 				// Sub-item with indentation (30 points indent)
 				pages[pages.count - 1].append(PDFElement(
 					text: subItemText,
+					segments: subItem.itemCompleted ? nil : subItem.segments(checkmark: subCheckmark),
 					font: subItemFont,
 					color: subItem.itemCompleted ? .gray : subItemColor,
 					backgroundColor: nil,
@@ -985,8 +1038,12 @@ struct pdfReportCheckListItems: View {
 						.font: font,
 						.foregroundColor: color
 					]
-					let nsString = text as NSString
-					nsString.draw(in: flippedFrame, withAttributes: attributes)
+					if let segments = element.segments {
+						pdfAttributedString(segments, font: font, color: color).draw(in: flippedFrame)
+					} else {
+						let nsString = text as NSString
+						nsString.draw(in: flippedFrame, withAttributes: attributes)
+					}
 				}
 			}
 			
@@ -1016,7 +1073,11 @@ struct pdfReportCheckListItems: View {
 						.font: font,
 						.foregroundColor: color
 					]
-					text.draw(in: element.frame, withAttributes: attributes)
+					if let segments = element.segments {
+						pdfAttributedString(segments, font: font, color: color).draw(in: element.frame)
+					} else {
+						text.draw(in: element.frame, withAttributes: attributes)
+					}
 				}
 			}
 		}
@@ -1171,15 +1232,31 @@ struct pdfReportCheckListItems: View {
 
 // MARK: - PDF Element
 
+nonisolated private func pdfAttributedString(_ segments: [(text: String, color: PlatformColor?, bold: Bool)], font: PlatformFont, color: PlatformColor) -> NSAttributedString {
+	let result = NSMutableAttributedString()
+	#if os(macOS)
+	let boldFont = NSFont.boldSystemFont(ofSize: font.pointSize)
+	#else
+	let boldFont = UIFont.boldSystemFont(ofSize: font.pointSize)
+	#endif
+	for segment in segments where !segment.text.isEmpty {
+		result.append(NSAttributedString(string: segment.text, attributes: [.font: segment.bold ? boldFont : font, .foregroundColor: segment.color ?? color]))
+	}
+	return result
+}
+
 private struct PDFElement {
 	let text: String?
+	/// Optional multi-color rendering of `text` (nil color = the element's own color).
+	let segments: [(text: String, color: PlatformColor?, bold: Bool)]?
 	let font: PlatformFont?
 	let color: PlatformColor?
 	let backgroundColor: PlatformColor?
 	let frame: CGRect
 	
-	init(text: String?, font: PlatformFont?, color: PlatformColor?, backgroundColor: PlatformColor? = nil, frame: CGRect) {
+	init(text: String?, segments: [(text: String, color: PlatformColor?, bold: Bool)]? = nil, font: PlatformFont?, color: PlatformColor?, backgroundColor: PlatformColor? = nil, frame: CGRect) {
 		self.text = text
+		self.segments = segments
 		self.font = font
 		self.color = color
 		self.backgroundColor = backgroundColor

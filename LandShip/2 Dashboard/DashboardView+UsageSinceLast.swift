@@ -63,7 +63,7 @@ struct UsageSinceLastCard: View {
 				if !rows.isEmpty {
 					Chart(rows.prefix(5)) { row in
 						BarMark(
-							x: .value("Miles", row.milesSince),
+							x: .value(Functions().distanceName(distanceUnit), row.milesSince),
 							y: .value(Vertical.current.assetSingular, row.vehicleName)
 						)
 						.foregroundStyle(.mint.gradient)
@@ -102,10 +102,10 @@ struct UsageSinceLastCard: View {
 							Spacer()
 							VStack(alignment: .trailing) {
 								if row.milesSince > 0 {
-									Text("\(row.milesSince) \(distanceUnit)").font(.caption)
+									Text("\(row.milesSince.formatted()) \(distanceUnit)").font(.caption)
 								}
 								if row.hoursSince > 0 {
-									Text(String(format: "%.1f h", row.hoursSince)).font(.caption)
+									Text("\(localizedDecimal(row.hoursSince, 1)) h").font(.caption)
 								}
 							}
 						}

@@ -67,10 +67,10 @@ struct EditScaleTicket: View {
 					VStack {
 						SectionText(label: "SCALE TICKET INFO")
 						HStack { LabelDataPicker_Date(label: "Date", data: $date) }
-						HStack { LabelDataTextview(label: "Ticket #", data: $ticketNumber) }
+						HStack { LabelDataTextview(label: "Ticket #", data: $ticketNumber, uppercase: true) }
 						HStack { LabelDataTextview(label: "Weigh #", data: $weighNumber) }
-						HStack { LabelDataTextview(label: "Location", data: $location) }
-						HStack { LabelDataTextview(label: "Company Name", data: $companyName) }
+						HStack { LabelDataTextview(label: "Location", data: $location, capitalizeWords: true) }
+						HStack { LabelDataTextview(label: "Company Name", data: $companyName, capitalizeWords: true) }
 						HStack { LabelDataTextview_Numberpad_Currency(label: "Cost", data: $cost) }
 					}
 				}
@@ -78,8 +78,8 @@ struct EditScaleTicket: View {
 				CardView {
 					VStack {
 						SectionText(label: "\(Vertical.current.assetSingular.uppercased()) IDENTIFIERS")
-						HStack { LabelDataTextview(label: "Tractor License #", data: $tractorLicensePlate) }
-						HStack { LabelDataTextview(label: "Trailer License #", data: $trailerLicensePlate) }
+						HStack { LabelDataTextview(label: "Tractor License #", data: $tractorLicensePlate, uppercase: true) }
+						HStack { LabelDataTextview(label: "Trailer License #", data: $trailerLicensePlate, uppercase: true) }
 						HStack { LabelDataTextview(label: "Tractor #", data: $tractorNumber) }
 						HStack { LabelDataTextview(label: "Trailer #", data: $trailerNumber) }
 					}

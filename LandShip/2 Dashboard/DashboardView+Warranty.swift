@@ -154,6 +154,9 @@ struct WarrantyCard: View {
 
 private struct WarrantyRow: View {
 	let alert: DashboardView.WarrantyAlert
+	@Query(filter: #Predicate<Settings1> { $0.userName == "primary1" }) private var settingsFetched: [Settings1]
+	/// Distance unit chosen in Settings (e.g. mi, km)
+	private var distanceUnit: String { settingsFetched.first?.unitDistance ?? "" }
 	let formatDate: (Date) -> String
 
 	var body: some View {
@@ -190,7 +193,7 @@ private struct WarrantyRow: View {
 					.font(.caption2.monospacedDigit())
 					.foregroundStyle(alert.status.color)
 				if alert.hasMileageLimit {
-					Text(alert.mileageRemaining > 0 ? "\(alert.mileageRemaining) mi left" : "Miles exceeded")
+					Text(alert.mileageRemaining > 0 ? "\(alert.mileageRemaining.formatted()) \(distanceUnit.isEmpty ? "mi" : distanceUnit) left" : "\(Functions().distanceName(distanceUnit)) exceeded")
 						.font(.caption2.monospacedDigit())
 						.foregroundStyle(alert.status.color)
 				}

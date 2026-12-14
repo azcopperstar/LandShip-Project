@@ -137,15 +137,15 @@ struct EditPartInstallation: View {
 							}
 						}
 
-						HStack{LabelDataTextview(label: "Position", data: $position)}
-						HStack{LabelDataTextview(label: "Next Higher Assembly", data: $nextHigherAssembly)}
+						HStack{LabelDataTextview(label: "Position", data: $position, capitalizeWords: true)}
+						HStack{LabelDataTextview(label: "Next Higher Assembly", data: $nextHigherAssembly, capitalizeWords: true)}
 						HStack{LabelDataPicker_Date(label: "Install Date", data: $installDate)}
 						HStack{LabelDataToggle(label: "Install Meter Recorded", data: $installMeterKnown)}
 						if installMeterKnown {
 							HStack{LabelDataTextview_Numberpad_Float(label: "Install Meter Hours", data: $installMeterHours)}
 							HStack{LabelDataTextview_Numberpad_Int(label: "Install Meter Cycles", data: $installMeterCycles)}
 						}
-						HStack{LabelDataTextview(label: "Installed By", data: $installedBy)}
+						HStack{LabelDataTextview(label: "Installed By", data: $installedBy, capitalizeWords: true)}
 						HStack {
 							Text("Time Base").textLabelModified()
 							Picker("", selection: $meterTimeBase) {
@@ -195,7 +195,7 @@ struct EditPartInstallation: View {
 								.pickerStyle(.automatic)
 								.frame(maxWidth: .infinity, alignment: .trailing)
 							}
-							HStack{LabelDataTextview(label: "Removed By", data: $removedBy)}
+							HStack{LabelDataTextview(label: "Removed By", data: $removedBy, capitalizeWords: true)}
 						}
 					}
 				}

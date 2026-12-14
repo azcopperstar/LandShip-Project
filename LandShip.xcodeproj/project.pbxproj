@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		01928E6F30CF65660001AC95 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 01928E6E30CF65660001AC95 /* WidgetKit.framework */; };
+		01928E7130CF65660001AC95 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 01928E7030CF65660001AC95 /* SwiftUI.framework */; };
+		01928E7C30CF65670001AC95 /* TravelDayExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 01928E6D30CF65660001AC95 /* TravelDayExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		01B60D29304CBC4A004DBCD6 /* CloudKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E8EFE4462E6737BE004C2789 /* CloudKit.framework */; };
 		01B60D34304CBF6F004DBCD6 /* CloudKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E8EFE4462E6737BE004C2789 /* CloudKit.framework */; };
 		01B60E4E304CCB39004DBCD6 /* Assets-Aero.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 01B60E4D304CCB39004DBCD6 /* Assets-Aero.xcassets */; };
@@ -14,7 +17,26 @@
 		E8EFE4472E6737BE004C2789 /* CloudKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E8EFE4462E6737BE004C2789 /* CloudKit.framework */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		01928E7A30CF65670001AC95 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E89F2A412E2BF9C800EE079C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 01928E6C30CF65660001AC95;
+			remoteInfo = TravelDayExtension;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXCopyFilesBuildPhase section */
+		01928E8130CF65670001AC95 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			dstPath = "";
+			dstSubfolder = PlugIns;
+			files = (
+				01928E7C30CF65670001AC95 /* TravelDayExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+		};
 		E8965F192F6CAABA00C9FAED /* CopyFiles */ = {
 			isa = PBXCopyFilesBuildPhase;
 			dstPath = /usr/share/man/man1/;
@@ -28,6 +50,9 @@
 /* Begin PBXFileReference section */
 		0135F0AE30488C9600A28AC5 /* VehicleTrax.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; name = VehicleTrax.storekit; path = StoreKitTesting/VehicleTrax.storekit; sourceTree = "<group>"; };
 		0135F0AF30488FED00A28AC5 /* VehicleTrax.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; name = VehicleTrax.storekit; path = StoreKitTesting/VehicleTrax.storekit; sourceTree = "<group>"; };
+		01928E6D30CF65660001AC95 /* TravelDayExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TravelDayExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		01928E6E30CF65660001AC95 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = /System/Library/Frameworks/WidgetKit.framework; sourceTree = "<absolute>"; };
+		01928E7030CF65660001AC95 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = /System/Library/Frameworks/SwiftUI.framework; sourceTree = "<absolute>"; };
 		01B60D2E304CBC4A004DBCD6 /* AeroTrax.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AeroTrax.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		01B60D39304CBF6F004DBCD6 /* NauticalTrax.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NauticalTrax.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		01B60D3C304CC038004DBCD6 /* AeroTrax.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = AeroTrax.storekit; sourceTree = "<group>"; };
@@ -41,6 +66,13 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		01928E8030CF65670001AC95 /* Exceptions for "TravelDay" folder in "TravelDayExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 01928E6C30CF65660001AC95 /* TravelDayExtension */;
+		};
 		01B60E7A304CF9B7004DBCD6 /* Exceptions for "LandShip" folder in "AeroTrax" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -67,6 +99,14 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		01928E7230CF65660001AC95 /* TravelDay */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				01928E8030CF65670001AC95 /* Exceptions for "TravelDay" folder in "TravelDayExtension" target */,
+			);
+			path = TravelDay;
+			sourceTree = "<group>";
+		};
 		01EBC5F5304EC85100E7CF6A /* LandShipTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = LandShipTests;
@@ -90,6 +130,13 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		01928E6A30CF65660001AC95 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+				01928E7130CF65660001AC95 /* SwiftUI.framework in Frameworks */,
+				01928E6F30CF65660001AC95 /* WidgetKit.framework in Frameworks */,
+			);
+		};
 		01B60D28304CBC4A004DBCD6 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
@@ -131,6 +178,7 @@
 				E89F2A4B2E2BF9C800EE079C /* LandShip */,
 				E8965F1C2F6CAABA00C9FAED /* Import app store photos */,
 				01EBC5F5304EC85100E7CF6A /* LandShipTests */,
+				01928E7230CF65660001AC95 /* TravelDay */,
 				E8EFE4452E6737BD004C2789 /* Frameworks */,
 				01B60D3C304CC038004DBCD6 /* AeroTrax.storekit */,
 				01B60E67304CE2F0004DBCD6 /* NauticalTrax.storekit */,
@@ -146,6 +194,7 @@
 				01B60D2E304CBC4A004DBCD6 /* AeroTrax.app */,
 				01B60D39304CBF6F004DBCD6 /* NauticalTrax.app */,
 				01EBC5F4304EC85100E7CF6A /* LandShipTests.xctest */,
+				01928E6D30CF65660001AC95 /* TravelDayExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -154,6 +203,8 @@
 			isa = PBXGroup;
 			children = (
 				E8EFE4462E6737BE004C2789 /* CloudKit.framework */,
+				01928E6E30CF65660001AC95 /* WidgetKit.framework */,
+				01928E7030CF65660001AC95 /* SwiftUI.framework */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
@@ -161,6 +212,24 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		01928E6C30CF65660001AC95 /* TravelDayExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 01928E7D30CF65670001AC95 /* Build configuration list for PBXNativeTarget "TravelDayExtension" */;
+			buildPhases = (
+				01928E6930CF65660001AC95 /* Sources */,
+				01928E6A30CF65660001AC95 /* Frameworks */,
+				01928E6B30CF65660001AC95 /* Resources */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				01928E7230CF65660001AC95 /* TravelDay */,
+			);
+			name = TravelDayExtension;
+			productName = TravelDayExtension;
+			productReference = 01928E6D30CF65660001AC95 /* TravelDayExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		01B60D26304CBC4A004DBCD6 /* AeroTrax */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 01B60D2B304CBC4A004DBCD6 /* Build configuration list for PBXNativeTarget "AeroTrax" */;
@@ -240,8 +309,12 @@
 				E89F2A452E2BF9C800EE079C /* Sources */,
 				E89F2A462E2BF9C800EE079C /* Frameworks */,
 				E89F2A472E2BF9C800EE079C /* Resources */,
+				01928E8130CF65670001AC95 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
+			);
+			dependencies = (
+				01928E7B30CF65670001AC95 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				E89F2A4B2E2BF9C800EE079C /* LandShip */,
@@ -258,9 +331,12 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
-				LastSwiftUpdateCheck = 2700;
+				LastSwiftUpdateCheck = 2720;
 				LastUpgradeCheck = 2610;
 				TargetAttributes = {
+					01928E6C30CF65660001AC95 = {
+						CreatedOnToolsVersion = 27.2;
+					};
 					01EBC5F3304EC85100E7CF6A = {
 						CreatedOnToolsVersion = 27.0;
 					};
@@ -291,11 +367,17 @@
 				01B60D26304CBC4A004DBCD6 /* AeroTrax */,
 				01B60D31304CBF6F004DBCD6 /* NauticalTrax */,
 				01EBC5F3304EC85100E7CF6A /* LandShipTests */,
+				01928E6C30CF65660001AC95 /* TravelDayExtension */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		01928E6B30CF65660001AC95 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
 		01B60D2A304CBC4A004DBCD6 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
@@ -321,6 +403,11 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		01928E6930CF65660001AC95 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
 		01B60D27304CBC4A004DBCD6 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			files = (
@@ -348,7 +435,97 @@
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		01928E7B30CF65670001AC95 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 01928E6C30CF65660001AC95 /* TravelDayExtension */;
+			targetProxy = 01928E7A30CF65670001AC95 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		01928E7E30CF65670001AC95 /* Debug configuration for PBXNativeTarget "TravelDayExtension" */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReferenceAnchor = E89F2A4B2E2BF9C800EE079C /* LandShip */;
+			baseConfigurationReferenceRelativePath = Version.xcconfig;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = KBZXZT5NSJ;
+				ENABLE_APP_SANDBOX = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = TravelDay/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = TravelDay;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.6;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 27.2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aeronauticaltrax.LandShip.TravelDay;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2,7";
+				XROS_DEPLOYMENT_TARGET = 27.2;
+			};
+			name = Debug;
+		};
+		01928E7F30CF65670001AC95 /* Release configuration for PBXNativeTarget "TravelDayExtension" */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReferenceAnchor = E89F2A4B2E2BF9C800EE079C /* LandShip */;
+			baseConfigurationReferenceRelativePath = Version.xcconfig;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = KBZXZT5NSJ;
+				ENABLE_APP_SANDBOX = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = TravelDay/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = TravelDay;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.6;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 27.2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aeronauticaltrax.LandShip.TravelDay;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2,7";
+				XROS_DEPLOYMENT_TARGET = 27.2;
+			};
+			name = Release;
+		};
 		01B60D2C304CBC4A004DBCD6 /* Debug configuration for PBXNativeTarget "AeroTrax" */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReferenceAnchor = E89F2A4B2E2BF9C800EE079C /* LandShip */;
@@ -638,7 +815,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 76;
+				CURRENT_PROJECT_VERSION = 118;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
@@ -663,7 +840,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 76;
+				CURRENT_PROJECT_VERSION = 118;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
@@ -897,6 +1074,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.travel";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Approve use of the camera in VehicleTrax for images in forms.  Data is saved locally and to users iCloud but is not used for marketing, and is not transmitted outside the users personal account.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Approve use of location services in VehicleTrax to auto-fill location fields in forms...";
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -967,6 +1145,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.travel";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Approve use of the camera in VehicleTrax for images in forms.  Data is saved locally and to users iCloud but is not used for marketing, and is not transmitted outside the users personal account.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Approve use of location services in VehicleTrax to auto-fill location fields in forms...";
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -1004,6 +1183,14 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		01928E7D30CF65670001AC95 /* Build configuration list for PBXNativeTarget "TravelDayExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				01928E7E30CF65670001AC95 /* Debug configuration for PBXNativeTarget "TravelDayExtension" */,
+				01928E7F30CF65670001AC95 /* Release configuration for PBXNativeTarget "TravelDayExtension" */,
+			);
+			defaultConfigurationName = Release;
+		};
 		01B60D2B304CBC4A004DBCD6 /* Build configuration list for PBXNativeTarget "AeroTrax" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

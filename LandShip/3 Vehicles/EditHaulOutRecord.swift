@@ -52,14 +52,14 @@ struct EditHaulOutRecord: View {
 					VStack {
 						SectionText(label: "HAUL-OUT DETAILS")
 						HStack { LabelDataPicker_Date(label: "Haul-Out Date", data: $haulOutDate) }
-						HStack { LabelDataTextview(label: "Yard", data: $yardName) }
+						HStack { LabelDataTextview(label: "Yard", data: $yardName, capitalizeWords: true) }
 					}
 				}
 
 				CardView {
 					VStack {
 						SectionText(label: "BOTTOM & RUNNING GEAR")
-						HStack { LabelDataTextview(label: "Bottom Paint Type", data: $bottomPaintType) }
+						HStack { LabelDataTextview(label: "Bottom Paint Type", data: $bottomPaintType, capitalizeWords: true) }
 						HStack { LabelDataToggle(label: "Bottom Paint Applied", data: $bottomPaintApplied) }
 						HStack { LabelDataToggle(label: "Zincs Replaced", data: $zincsReplaced) }
 						HStack { LabelDataToggle(label: "Running Gear Serviced", data: $runningGearServiced) }

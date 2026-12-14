@@ -21,6 +21,10 @@ class TripLog2	{
 	var tripDateTimeEnd: Date = Date()
 	var odometerStart: Int = 0
 	var odometerEnd: Int = 0
+	// Odometer readings with tenths. The whole-number fields above stay the rounded value every
+	// other screen reads; these hold the exact figure (0 = not recorded, use the whole number).
+	var odometerStartExact: Double = 0
+	var odometerEndExact: Double = 0
 	var engHoursStart: Float = 0.0
 	var engHoursEnd: Float = 0.0
 	// Landings this trip (AeroTrax). Aircraft cycles are derived by summing this field
@@ -163,6 +167,8 @@ class TripLog2	{
 	// migration. `startCheckedFluidItemsPacked` below is the live replacement.
 	var startCheckedFluidItemsRaw: [String] = []
 	var startCheckedFluidItemsPacked: String = ""
+	/// Land only — fuel tank "stick" depth at trip start (e.g. to track fuel burned by a heater/generator).
+	var startStickDepthsPacked: String = ""   // per-tank, see StickDepths
 	// Fluid checks performed at travel end
 	var endOilChecked: Bool = false
 	var endEngineCoolantChecked: Bool = false
@@ -177,9 +183,21 @@ class TripLog2	{
 	// Orphaned — see startCheckedFluidItemsRaw's comment above.
 	var endCheckedFluidItemsRaw: [String] = []
 	var endCheckedFluidItemsPacked: String = ""
+	/// Land only — fuel tank "stick" depth at trip end.
+	var endStickDepthsPacked: String = ""   // per-tank, see StickDepths
 	var vehicleTowed: Bool = false
 	var vehicleIdTowed: String = ""
+	// Distance from this trip already added to the towed vehicle's virtual odometer, so
+	// re-saving the trip only applies the change instead of adding it again.
+	var towedDistanceApplied: Int = 0
 	var tripGroup: String = ""
+	// Overnight stay (lodging/camping) recorded at travel end. The category is free text
+	// so the user can add their own; "Hotel" and "Campground" are always offered.
+	var overnightStayType: String = ""
+	var overnightStayName: String = ""
+	var overnightStayNotes: String = ""
+	var overnightNights: Int = 0
+	var overnightCostPerNight: Float = 0.0
 	@Attribute(.externalStorage)
 	var image1: Data?
 	var image1Description: String = ""
@@ -346,4 +364,13 @@ class TripLog2	{
 
 	}
 	
+}
+
+extension TripLog2 {
+	/// Departure odometer including tenths.
+	var odometerStartValue: Double { odometerStartExact > 0 ? odometerStartExact : Double(odometerStart) }
+	/// Arrival odometer including tenths.
+	var odometerEndValue: Double { odometerEndExact > 0 ? odometerEndExact : Double(odometerEnd) }
+	/// Distance covered, from the exact readings, rounded to a whole unit like the rest of the app.
+	var tripDistance: Int { max(0, Int((odometerEndValue - odometerStartValue).rounded())) }
 }

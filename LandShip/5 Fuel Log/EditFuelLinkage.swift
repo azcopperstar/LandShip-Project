@@ -44,7 +44,7 @@ struct EditFuelLinkage: View {
 						SectionText(label: "MISSION & BILLING")
 						HStack{LabelDataTextview(label: "Trip / Mission Number", data: $tripNumber)}
 						HStack{LabelDataTextview(label: "Cost Center", data: $costCenter)}
-						HStack{LabelDataTextview(label: "Client", data: $clientName)}
+						HStack{LabelDataTextview(label: "Client", data: $clientName, capitalizeWords: true)}
 						HStack {
 							Text("Operating Rule").textLabelModified()
 							Picker("", selection: $operatingRuleRaw) {

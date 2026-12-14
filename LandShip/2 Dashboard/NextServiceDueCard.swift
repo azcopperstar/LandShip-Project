@@ -43,7 +43,7 @@ struct NextServiceDueCard: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .padding(.top, 1)
-                    Text("Accuracy requires service records linked to an item from the Items table with a matching name. Intervals are derived from the two most recent records; database intervals are used as a fallback.")
+                    Text("Accuracy requires service records linked to an item from the Items table with a matching name. Intervals come from the item's database values; distance, hours and days are shown only when the item has that interval set. The two most recent records show the last actual interval for reference.")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -98,7 +98,7 @@ struct NextServiceDueCard: View {
 
     @ViewBuilder
     private func itemRow(_ due: DashboardView.UpcomingDue) -> some View {
-        let urgColor = urgencyColor(score: due.score)
+        let urgColor = due.status.color
 
         VStack(alignment: .leading, spacing: 3) {
 
@@ -110,7 +110,7 @@ struct NextServiceDueCard: View {
                 Text(due.itemName)
                     .font(.subheadline.bold())
                 Spacer()
-                Text(urgencyLabel(score: due.score))
+                Text(due.status.label)
                     .font(.caption2.bold())
                     .foregroundStyle(urgColor)
             }
@@ -122,7 +122,8 @@ struct NextServiceDueCard: View {
                     .padding(.leading, 13)
             }
 
-            // ── Metrics ───────────────────────────────────────────────
+            // ── Metrics + remaining ring ──────────────────────────────
+            HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
 
                 // Last service
@@ -140,13 +141,13 @@ struct NextServiceDueCard: View {
                 // Miles-based
                 if due.intervalMiles > 0 {
                     HStack(spacing: 16) {
-                        metricPair(label: "Current", value: "\(due.currentMiles.formatted()) \(unit)")
+                        metricPair(label: "Current\(due.odometerSuffix)", value: "\(due.currentMiles.formatted()) \(unit)")
                         if let dam = due.dueAtMiles {
-                            metricPair(label: "Due at", value: "\(dam.formatted()) \(unit)",
-                                       highlight: true, highlightColor: urgColor)
+                            metricPair(label: "Due at", value: "\(dam.formatted()) \(unit)")
                         }
                         if let rm = due.remainingMiles {
-                            metricPair(label: "Remaining", value: "\(rm.formatted()) \(unit)")
+                            metricPair(label: "Remaining\(due.odometerSuffix)", value: "\(rm.formatted()) \(unit)",
+                                       highlight: true, highlightColor: urgColor)
                         }
                     }
                 }
@@ -154,9 +155,9 @@ struct NextServiceDueCard: View {
                 // Hours-based
                 if due.intervalHours > 0 {
                     HStack(spacing: 16) {
-                        metricPair(label: "Curr hrs", value: String(format: "%.1f", due.currentHours))
+                        metricPair(label: "Curr hrs", value: localizedDecimal(due.currentHours, 1))
                         if let rh = due.remainingHours {
-                            metricPair(label: "Hrs remaining", value: String(format: "%.1f", max(0, rh)),
+                            metricPair(label: "Hrs remaining", value: localizedDecimal(max(0, rh), 1),
                                        highlight: true, highlightColor: urgColor)
                         }
                     }
@@ -182,7 +183,7 @@ struct NextServiceDueCard: View {
                             metricPair(label: "Last interval", value: "\(dm.formatted()) \(unit)")
                         }
                         if let dh = due.derivedIntervalHours {
-                            metricPair(label: "Last hrs interval", value: String(format: "%.1f", dh))
+                            metricPair(label: "Last hrs interval", value: localizedDecimal(dh, 1))
                         }
                         if let dmo = due.derivedIntervalMonths {
                             metricPair(label: "Last mo interval", value: "\(dmo) mo")
@@ -192,6 +193,16 @@ struct NextServiceDueCard: View {
             }
             .padding(.leading, 13)
             .padding(.top, 1)
+
+            Spacer(minLength: 0)
+
+            ProgressRing(
+                value: due.score,
+                label: "remaining",
+                detail: "by \(due.scoreBasis(distanceUnit: unit))"
+            )
+            .frame(width: 80, height: 80)
+            }
         }
         .padding(.vertical, 3)
     }
@@ -210,24 +221,6 @@ struct NextServiceDueCard: View {
                 .font(.caption.monospacedDigit())
                 .bold(highlight)
                 .foregroundStyle(highlight ? highlightColor : .secondary)
-        }
-    }
-
-    private func urgencyColor(score: Double) -> Color {
-        switch score {
-        case ..<0.01: return .red
-        case ..<0.15: return .orange
-        case ..<0.35: return .yellow
-        default:      return .green
-        }
-    }
-
-    private func urgencyLabel(score: Double) -> String {
-        switch score {
-        case ..<0.01: return "OVERDUE"
-        case ..<0.15: return "DUE SOON"
-        case ..<0.35: return "COMING UP"
-        default:      return "OK"
         }
     }
 }

@@ -270,7 +270,7 @@ struct DisplayParts: View {
                                                         .foregroundStyle(.secondary)
                                                 }
                                                 if record.partQuantity != 0 || record.costPerUnit != 0 {
-                                                    Text("\(record.partQuantity) \(record.partUnit) · \(record.costPerUnit.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD")))")
+                                                    Text("\(record.partQuantity) \(record.partUnit) · \(record.costPerUnit.formatted(.currency(code: AppCurrency.code)))")
                                                         .font(.subheadline)
                                                         .foregroundStyle(.secondary)
                                                 }
@@ -291,16 +291,25 @@ struct DisplayParts: View {
                                                         .foregroundStyle(.secondary)
                                                 }
                                                 if trackVehicleSelected == "All Vehicles" {
-                                                    Text("\(Functions().getVehicleDisplayName(vehicleId: record.vehicleId, context: modelContext))")
+                                                    Text(record.isAllVehicles ? Functions().getVehicleDisplayName(vehicleId: record.vehicleId, context: modelContext) : record.assignedVehicleNames.map { Functions().getVehicleDisplayName(vehicleId: $0, context: modelContext) }.joined(separator: ", "))
                                                         .font(.subheadline)
                                                         .foregroundStyle(.secondary)
+                                                }
+                                                // Scoped to one vehicle: list the other vehicles this part is shared with.
+                                                else if !record.isAllVehicles {
+                                                    let others = record.assignedVehicleNames.filter { $0 != trackVehicleSelected }
+                                                    if !others.isEmpty {
+                                                        Text("Also: \(others.map { Functions().getVehicleDisplayName(vehicleId: $0, context: modelContext) }.joined(separator: ", "))")
+                                                            .font(.subheadline)
+                                                            .foregroundStyle(.secondary)
+                                                    }
                                                 }
                                             }
 																						.cardStyle(backgroundColor: .blue.opacity(0.6))
                                         }
                                         // Improve VoiceOver by combining child elements into a single label.
                                         .accessibilityElement(children: .combine)
-                                        .accessibilityLabel("\(record.partName), \(Vertical.current.assetSingular.lowercased()) \(record.vehicleId)")
+                                        .accessibilityLabel("\(record.partName), \(Vertical.current.assetSingular.lowercased()) \(record.vehicleAssignmentSummary)")
                                     }
                                     // macOS: double-click opens the editor directly in edit mode.
                                     .onDoubleClick { newRecordToEdit = record }
@@ -406,8 +415,11 @@ struct DisplayParts: View {
                 // If "All Vehicles" is selected, include all parts; otherwise, include
                 // only parts whose `vehicleId` contains the selected vehicle name.
                 // Respect the global `showInactiveVehicles` toggle.
-                #Predicate { item in
-                        ((trackVehicleSelected == "All Vehicles") || item.vehicleId.contains(trackVehicleSelected))
+                // A part also matches when the vehicle is one of its additional assigned vehicles.
+                let selectedName = trackVehicleSelected
+                let needle = MxParts1.vehicleMatchNeedle(selectedName)
+                return #Predicate { item in
+                        ((selectedName == "All Vehicles") || item.vehicleId.contains(selectedName) || item.additionalVehicleIds.contains(needle))
                         && (showInactiveVehicles || (item.inactive == false))
                 }
             }

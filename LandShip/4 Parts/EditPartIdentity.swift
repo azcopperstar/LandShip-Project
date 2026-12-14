@@ -51,9 +51,9 @@ struct EditPartIdentity: View {
 				CardView {
 					VStack {
 						SectionText(label: "IDENTITY")
-						HStack{LabelDataTextview(label: "Serial Number", data: $serialNumber)}
-						HStack{LabelDataTextview(label: "Lot/Batch Number", data: $lotNumber)}
-						HStack{LabelDataTextview(label: "Nomenclature", data: $nomenclature)}
+						HStack{LabelDataTextview(label: "Serial Number", data: $serialNumber, uppercase: true)}
+						HStack{LabelDataTextview(label: "Lot/Batch Number", data: $lotNumber, uppercase: true)}
+						HStack{LabelDataTextview(label: "Nomenclature", data: $nomenclature, capitalizeWords: true)}
 						HStack {
 							Text("Part Class").textLabelModified()
 							Picker("", selection: $partClass) {

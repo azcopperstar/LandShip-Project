@@ -53,6 +53,8 @@ struct EditRecord: View {
 	// Preferences accessor for units; loaded once on appear.
 	let prefsFunc: PrefsFunctions = PrefsFunctions()
 	@State private var units: [String] = Array(repeating: "", count: 13)
+	/// Distance unit name chosen in Settings (e.g. Miles, Kilometers), for labels
+	private var distanceName: String { functions.distanceName(unit(UnitIndex.distance)) }
 	private func unit(_ index: Int) -> String {
 		// Safe unit accessor
 		units.indices.contains(index) ? units[index] : ""
@@ -74,6 +76,8 @@ struct EditRecord: View {
 	@State private var mxDate: Date = Date()
 	@State private var vehicleId = ""
 	@State private var Miles: Int = 0
+	// Virtual odometer snapshot (e.g. towed miles) for items that track it
+	@State private var milesVirtual: Int = 0
 	@State private var engHours: Float = 0
 	@State private var mxName: String = ""
 	@State private var mxItemId: String = ""
@@ -135,6 +139,11 @@ struct EditRecord: View {
 
 	// Vehicle current stats and deltas since the service
 	@State private var vehicleCurrentMiles: Int = 0
+	@State private var vehicleCurrentMilesVirtual: Int = 0
+	@State private var milesSinceServiceVirtual: Int = 0
+	@State private var milesRemainingToDueVirtual: Int = 0
+	// 0 = actual, 1 = virtual, 2 = both (from the service item)
+	@State private var itemOdometerBasis: Int = 0
 	@State private var vehicleCurrentEngHours: Float = 0.0
 	@State private var milesSinceService: Int = 0
 	@State private var hoursSinceService: Float = 0.0
@@ -215,6 +224,7 @@ struct EditRecord: View {
 		self._mxDate = State.init(initialValue: dataSet.mxDate)
 		self._vehicleId = State.init(initialValue: dataSet.vehicleId)
 		self._Miles = State.init(initialValue: dataSet.Miles)
+		self._milesVirtual = State.init(initialValue: dataSet.milesVirtual)
 		self._engHours = State.init(initialValue: dataSet.engHours)
 		self._mxName = State.init(initialValue: dataSet.mxName)
 		self._mxItemId = State.init(initialValue: dataSet.mxItemId)
@@ -379,6 +389,7 @@ struct EditRecord: View {
 									laborCost = item.laborCost
 									// Intervals
 									itemIntervalMiles = item.intervalMiles
+									itemOdometerBasis = item.odometerBasis
 									itemIntervalMonths = item.intervalMonths
 									itemIntervalHours = item.intervalHours
 									// Parts
@@ -429,7 +440,7 @@ struct EditRecord: View {
 						
 						
 						// Manual overrides for the service item and descriptions
-						HStack{LabelDataTextview(label: "Manual Item", data: $mxName)}
+						HStack{LabelDataTextview(label: "Manual Item", data: $mxName, capitalizeWords: true)}
 						Text("Not in Database Item above? Type a name here — saving offers to add it as a new Service Item for reuse.")
 							.font(.caption)
 							.foregroundStyle(.secondary)
@@ -487,6 +498,10 @@ struct EditRecord: View {
 						if Vertical.current.visibleFieldGroups.contains(.odometer) {
 							HStack{LabelDataTextview_Numberpad_Int(label: "\(Vertical.current.distanceMeterLabel) (\(unit(UnitIndex.distance)))", data: $Miles)}
 								.onChange(of: Miles) { _, _ in recomputeTotals() }
+							if vehicleCurrentMilesVirtual > 0 || milesVirtual > 0 {
+								HStack{LabelDataTextview_Numberpad_Int(label: "\(Vertical.current.distanceMeterLabel) (Virtual) (\(unit(UnitIndex.distance)))", data: $milesVirtual)}
+									.onChange(of: milesVirtual) { _, _ in recomputeTotals() }
+							}
 						}
 						HStack{LabelDataTextview_Numberpad_Float(label: Vertical.current.hoursMeterLabel, data: $engHours)}
 							.onChange(of: engHours) { _, _ in recomputeTotals() }
@@ -516,7 +531,7 @@ struct EditRecord: View {
 								.textLabelModified()
 						}
 						if customMeasureLabelSelection == "__new__" {
-							HStack{LabelDataTextview(label: "Field Name", data: $customMeasureLabel)}
+							HStack{LabelDataTextview(label: "Field Name", data: $customMeasureLabel, capitalizeWords: true)}
 						}
 						if customMeasureLabelSelection != "__none__" {
 							HStack{LabelDataTextview(label: "Custom Field Unit", data: $customMeasureUnit)}
@@ -544,7 +559,7 @@ struct EditRecord: View {
 							.frame(maxWidth: .infinity, alignment: .trailing)
 						}
 						// Manual overrides
-						HStack{LabelDataTextview(label: "Manual Entry", data: $part1)}
+						HStack{LabelDataTextview(label: "Manual Entry", data: $part1, capitalizeWords: true)}
 						if let p = selectedPart1, p.inventoryTracked {
 							HStack{LabelDataText(label: "Current Inventory", data: "\(p.inventoryQuantityOnHand.formatted(.number.precision(.fractionLength(0...2)))) \(p.partUnit)")}
 						}
@@ -587,7 +602,7 @@ struct EditRecord: View {
 								}
 								.frame(maxWidth: .infinity, alignment: .trailing)
 							}
-							HStack{LabelDataTextview(label: "Manual Entry", data: $part2)}
+							HStack{LabelDataTextview(label: "Manual Entry", data: $part2, capitalizeWords: true)}
 							if let p = selectedPart2, p.inventoryTracked {
 								HStack{LabelDataText(label: "Current Inventory", data: "\(p.inventoryQuantityOnHand.formatted(.number.precision(.fractionLength(0...2)))) \(p.partUnit)")}
 							}
@@ -631,7 +646,7 @@ struct EditRecord: View {
 								}
 								.frame(maxWidth: .infinity, alignment: .trailing)
 							}
-							HStack{LabelDataTextview(label: "Manual Entry", data: $part3)}
+							HStack{LabelDataTextview(label: "Manual Entry", data: $part3, capitalizeWords: true)}
 							if let p = selectedPart3, p.inventoryTracked {
 								HStack{LabelDataText(label: "Current Inventory", data: "\(p.inventoryQuantityOnHand.formatted(.number.precision(.fractionLength(0...2)))) \(p.partUnit)")}
 							}
@@ -675,7 +690,7 @@ struct EditRecord: View {
 								}
 								.frame(maxWidth: .infinity, alignment: .trailing)
 							}
-							HStack{LabelDataTextview(label: "Manual Entry", data: $part4)}
+							HStack{LabelDataTextview(label: "Manual Entry", data: $part4, capitalizeWords: true)}
 							HStack{LabelDataTextview_Numberpad_Int(label: "Quantity (\(part4Unit))", data: $part4Quantity)}
 								.onChange(of: part4Quantity) { _, _ in recomputeTotals() }
 							HStack{LabelDataTextview_Numberpad_Currency(label: "Cost", data: $part4cost)}
@@ -708,7 +723,7 @@ struct EditRecord: View {
 								}
 								.frame(maxWidth: .infinity, alignment: .trailing)
 							}
-							HStack{LabelDataTextview(label: "Manual Entry", data: $part5)}
+							HStack{LabelDataTextview(label: "Manual Entry", data: $part5, capitalizeWords: true)}
 							HStack{LabelDataTextview_Numberpad_Int(label: "Quantity (\(part5Unit))", data: $part5Quantity)}
 								.onChange(of: part5Quantity) { _, _ in recomputeTotals() }
 							HStack{LabelDataTextview_Numberpad_Currency(label: "Cost", data: $part5cost)}
@@ -755,7 +770,7 @@ struct EditRecord: View {
 							Text("Database Item")
 								.textLabelModified()
 						}
-						HStack{LabelDataTextview(label: "Manual Item", data: $subItem1)}
+						HStack{LabelDataTextview(label: "Manual Item", data: $subItem1, capitalizeWords: true)}
 						HStack{LabelDataTextview(label: "Description", data: $subItem1Description)}
 						HStack{LabelDataTextview_Numberpad_Currency(label: "Labor Cost", data: $subItem1LaborCost)}
 							.onChange(of: subItem1LaborCost) { _, _ in recomputeTotals() }
@@ -785,7 +800,7 @@ struct EditRecord: View {
 								Text("Database Item")
 									.textLabelModified()
 							}
-							HStack{LabelDataTextview(label: "Manual Item", data: $subItem2)}
+							HStack{LabelDataTextview(label: "Manual Item", data: $subItem2, capitalizeWords: true)}
 							HStack{LabelDataTextview(label: "Description", data: $subItem2Description)}
 							HStack{LabelDataTextview_Numberpad_Currency(label: "Labor Cost", data: $subItem2LaborCost)}
 								.onChange(of: subItem2LaborCost) { _, _ in recomputeTotals() }
@@ -816,7 +831,7 @@ struct EditRecord: View {
 								Text("Database Item")
 									.textLabelModified()
 							}
-							HStack{LabelDataTextview(label: "Manual Item", data: $subItem3)}
+							HStack{LabelDataTextview(label: "Manual Item", data: $subItem3, capitalizeWords: true)}
 							HStack{LabelDataTextview(label: "Description", data: $subItem3Description)}
 							HStack{LabelDataTextview_Numberpad_Currency(label: "Labor Cost", data: $subItem3LaborCost)}
 								.onChange(of: subItem3LaborCost) { _, _ in recomputeTotals() }
@@ -847,7 +862,7 @@ struct EditRecord: View {
 								Text("Database Item")
 									.textLabelModified()
 							}
-							HStack{LabelDataTextview(label: "Manual Item", data: $subItem4)}
+							HStack{LabelDataTextview(label: "Manual Item", data: $subItem4, capitalizeWords: true)}
 							HStack{LabelDataTextview(label: "Description", data: $subItem4Description)}
 							HStack{LabelDataTextview_Numberpad_Currency(label: "Labor Cost", data: $subItem4LaborCost)}
 								.onChange(of: subItem4LaborCost) { _, _ in recomputeTotals() }
@@ -878,7 +893,7 @@ struct EditRecord: View {
 								Text("Database Item")
 									.textLabelModified()
 							}
-							HStack{LabelDataTextview(label: "Manual Item", data: $subItem5)}
+							HStack{LabelDataTextview(label: "Manual Item", data: $subItem5, capitalizeWords: true)}
 							HStack{LabelDataTextview(label: "Description", data: $subItem5Description)}
 							HStack{LabelDataTextview_Numberpad_Currency(label: "Labor Cost", data: $subItem5LaborCost)}
 								.onChange(of: subItem5LaborCost) { _, _ in recomputeTotals() }
@@ -955,13 +970,19 @@ struct EditRecord: View {
 						// Vehicle
 						HStack{LabelDataText(label: Vertical.current.assetSingular, data: Functions().getVehicleDisplayName(vehicleId: vehicleId, context: modelContext))}
 						if vehicleCurrentMiles > 0 && Vertical.current.visibleFieldGroups.contains(.odometer) {
-							HStack{LabelDataText(label: "Current \(Vertical.current.distanceMeterLabel)", data: "\(vehicleCurrentMiles) \(unit(UnitIndex.distance))")}
+							HStack{LabelDataText(label: "Current \(Vertical.current.distanceMeterLabel)", data: "\(vehicleCurrentMiles.formatted()) \(unit(UnitIndex.distance))")}
+						}
+						if vehicleCurrentMilesVirtual > 0 && Vertical.current.visibleFieldGroups.contains(.odometer) {
+							HStack{LabelDataText(label: "Current \(Vertical.current.distanceMeterLabel) (Virtual)", data: "\(vehicleCurrentMilesVirtual.formatted()) \(unit(UnitIndex.distance))")}
 						}
 						if vehicleCurrentEngHours > 0 {
 							HStack{LabelDataNumber(label: "Current \(Vertical.current.hoursMeterLabel)", data: vehicleCurrentEngHours, fractionalLength: 1)}
 						}
 						if Miles > 0 && vehicleCurrentMiles >= Miles && Vertical.current.visibleFieldGroups.contains(.odometer) {
-							HStack{LabelDataText(label: "\(Vertical.current.distanceMeterLabel) Since Service", data: "\(milesSinceService) \(unit(UnitIndex.distance))")}
+							HStack{LabelDataText(label: "\(Vertical.current.distanceMeterLabel) Since Service", data: "\(milesSinceService.formatted()) \(unit(UnitIndex.distance))")}
+						}
+						if milesVirtual > 0 && vehicleCurrentMilesVirtual >= milesVirtual && Vertical.current.visibleFieldGroups.contains(.odometer) {
+							HStack{LabelDataText(label: "\(Vertical.current.distanceMeterLabel) (Virtual) Since Service", data: "\(milesSinceServiceVirtual.formatted()) \(unit(UnitIndex.distance))")}
 						}
 						if engHours > 0 && vehicleCurrentEngHours >= engHours {
 							HStack{LabelDataNumber(label: "Hours Since Service", data: hoursSinceService, fractionalLength: 1)}
@@ -971,8 +992,13 @@ struct EditRecord: View {
 						if itemIntervalMiles > 0 || itemIntervalMonths > 0 || itemIntervalHours > 0 {
 							HStack{LabelDataText(label: "Service Item", data: mxName.isEmpty ? dataSet.mxName : mxName)}
 							if itemIntervalMiles > 0 {
-								HStack{LabelDataText(label: "Interval (Miles)", data: "\(itemIntervalMiles) \(unit(UnitIndex.distance))")}
-								HStack{LabelDataText(label: "Remaining Miles", data: "\(max(0, milesRemainingToDue)) \(unit(UnitIndex.distance))")}
+								HStack{LabelDataText(label: "Interval (\(distanceName))", data: "\(itemIntervalMiles) \(unit(UnitIndex.distance))")}
+								if itemOdometerBasis != 1 {
+									HStack{LabelDataText(label: "Remaining \(distanceName)", data: "\(max(0, milesRemainingToDue).formatted()) \(unit(UnitIndex.distance))")}
+								}
+								if itemOdometerBasis != 0 {
+									HStack{LabelDataText(label: "Remaining \(distanceName) (Virtual)", data: "\(max(0, milesRemainingToDueVirtual).formatted()) \(unit(UnitIndex.distance))")}
+								}
 							}
 							if itemIntervalHours > 0 {
 								HStack{LabelDataNumber(label: "Interval (Hours)", data: itemIntervalHours, fractionalLength: 1)}
@@ -992,6 +1018,10 @@ struct EditRecord: View {
 					}
 				}
 				
+				CardView {
+					AttachmentsSection(ownerType: "ServiceRecords1", ownerKey: dataSet.attachmentKey, prepareKey: assignAttachmentKey)
+				}
+
 				// RECORDS GRAPHICS (edit)
 				CardView {
 					VStack {
@@ -1215,7 +1245,7 @@ struct EditRecord: View {
 					VStack {
 						SectionText(label: "SERVICE COMPLETED AT")
 						if dataSet.Miles > 0 && Vertical.current.visibleFieldGroups.contains(.odometer) {
-							HStack{LabelDataText(label: Vertical.current.distanceMeterLabel, data: "\(dataSet.Miles) \(unit(UnitIndex.distance))")}
+							HStack{LabelDataText(label: Vertical.current.distanceMeterLabel, data: "\(dataSet.Miles.formatted()) \(unit(UnitIndex.distance))")}
 						}
 						if dataSet.engHours > 0 {
 							HStack{LabelDataNumber(label: Vertical.current.hoursMeterLabel, data: Float(dataSet.engHours), fractionalLength: 1)}
@@ -1394,7 +1424,10 @@ struct EditRecord: View {
 						SectionText(label: "\(Vertical.current.assetSingular.uppercased()) STATS")
 						HStack{LabelDataText(label: Vertical.current.assetSingular, data: Functions().getVehicleDisplayName(vehicleId: dataSet.vehicleId, context: modelContext))}
 						if vehicleCurrentMiles > 0 {
-							HStack{LabelDataText(label: "Current Odometer", data: "\(vehicleCurrentMiles) \(unit(UnitIndex.distance))")}
+							HStack{LabelDataText(label: "Current Odometer", data: "\(vehicleCurrentMiles.formatted()) \(unit(UnitIndex.distance))")}
+						}
+						if vehicleCurrentMilesVirtual > 0 {
+							HStack{LabelDataText(label: "Current Odometer (Virtual)", data: "\(vehicleCurrentMilesVirtual.formatted()) \(unit(UnitIndex.distance))")}
 						}
 						if vehicleCurrentEngHours > 0 {
 							HStack{LabelDataNumber(label: "Current Engine Hours", data: vehicleCurrentEngHours, fractionalLength: 1)}
@@ -1405,7 +1438,12 @@ struct EditRecord: View {
 							HStack{LabelDataText(label: "Item Name", data: dataSet.mxName)}
 							if itemIntervalMiles > 0 {
 								HStack{LabelDataText(label: "Interval (\(unit(UnitIndex.distance)))", data: "\(itemIntervalMiles)")}
-								HStack{LabelDataText(label: "Due (\(unit(UnitIndex.distance)))", data: "\(max(0, milesRemainingToDue))")}
+								if itemOdometerBasis != 1 {
+									HStack{LabelDataText(label: "Due (\(unit(UnitIndex.distance)))", data: "\(max(0, milesRemainingToDue).formatted())")}
+								}
+								if itemOdometerBasis != 0 {
+									HStack{LabelDataText(label: "Due (Virtual) (\(unit(UnitIndex.distance)))", data: "\(max(0, milesRemainingToDueVirtual).formatted())")}
+								}
 							}
 							if itemIntervalHours > 0 {
 								HStack{LabelDataNumber(label: "Interval (Hours)", data: itemIntervalHours, fractionalLength: 1)}
@@ -1425,6 +1463,10 @@ struct EditRecord: View {
 					}
 				}
 				
+				CardView {
+					AttachmentsSection(ownerType: "ServiceRecords1", ownerKey: dataSet.attachmentKey, prepareKey: assignAttachmentKey)
+				}
+
 				// SERVICE RECORDS GRAPHICS (read-only images) — hidden when none attached
 				if hasGraphics {
 					CardView {
@@ -1487,11 +1529,30 @@ struct EditRecord: View {
 		}
 	}
 
+	/// Gives this record its own attachment key the first time an attachment is added.
+	private func assignAttachmentKey() -> String {
+		if dataSet.attachmentKey.isEmpty {
+			dataSet.attachmentKey = UUID().uuidString
+			try? modelContext.save()
+		}
+		return dataSet.attachmentKey
+	}
+
+	private func deleteAttachments() {
+		let key = dataSet.attachmentKey
+		guard !key.isEmpty else { return }
+		let fd = FetchDescriptor<RecordAttachment>(predicate: #Predicate { $0.ownerType == "ServiceRecords1" && $0.ownerKey == key })
+		((try? modelContext.fetch(fd)) ?? []).forEach { modelContext.delete($0) }
+	}
+
 	// Deletes the current record from SwiftData and dismisses the view.
 	private func DeleteRecord(){
 		// Return any inventory this record consumed before it disappears, so deleting
 		// a service record doesn't permanently understate stock on hand.
 		releaseAllPartsInventory()
+		// attachmentKey is unique to this record, so its attachments can't be shared with
+		// another record and would otherwise be orphaned (and keep syncing).
+		deleteAttachments()
 		do {
 			modelContext.delete(dataSet)
 			try modelContext.save()
@@ -1534,6 +1595,7 @@ struct EditRecord: View {
 		dataSet.mxDate = mxDate
 		dataSet.vehicleId = vehicleId
 		dataSet.Miles = Miles
+		dataSet.milesVirtual = milesVirtual
 		dataSet.engHours = engHours
 		dataSet.mxName = mxName
 		dataSet.mxItemId = mxItemId
@@ -1622,6 +1684,10 @@ struct EditRecord: View {
 					vehicleRecord.mileage = Miles
 					vehicleRecord.updatedAt = Date()
 				}
+				if milesVirtual > vehicleRecord.mileageVirtual {
+					vehicleRecord.mileageVirtual = milesVirtual
+					vehicleRecord.updatedAt = Date()
+				}
 				if engHours > vehicleRecord.engHours {
 					vehicleRecord.engHours = engHours
 				}
@@ -1674,9 +1740,11 @@ struct EditRecord: View {
 	private func refreshVehicleDetails() {
 		if let details = functions.loadVehicleDetails(context: modelContext, vehicleId: vehicleId.isEmpty ? dataSet.vehicleId : vehicleId) {
 			vehicleCurrentMiles = details.mileage
+			vehicleCurrentMilesVirtual = details.mileageVirtual
 			vehicleCurrentEngHours = details.engHours
 		} else {
 			vehicleCurrentMiles = 0
+			vehicleCurrentMilesVirtual = 0
 			vehicleCurrentEngHours = 0
 		}
 	}
@@ -1691,6 +1759,7 @@ struct EditRecord: View {
 		do {
 			if let item = try modelContext.fetch(fd).first {
 				itemIntervalMiles = item.intervalMiles
+				itemOdometerBasis = item.odometerBasis
 				itemIntervalMonths = item.intervalMonths
 				itemIntervalHours = item.intervalHours
 			}
@@ -1991,6 +2060,8 @@ struct EditRecord: View {
 		let currentMiles = vehicleCurrentMiles
 		let currentHours = vehicleCurrentEngHours
 		milesSinceService = max(0, currentMiles - milesBase)
+		let milesVirtualBase = milesVirtual > 0 ? milesVirtual : dataSet.milesVirtual
+		milesSinceServiceVirtual = milesVirtualBase > 0 ? max(0, vehicleCurrentMilesVirtual - milesVirtualBase) : 0
 		hoursSinceService = max(0, currentHours - hoursBase)
 
 		// Remaining to due (based on intervals)
@@ -1999,6 +2070,7 @@ struct EditRecord: View {
 		} else {
 			milesRemainingToDue = 0
 		}
+		milesRemainingToDueVirtual = itemIntervalMiles > 0 ? max(0, itemIntervalMiles - milesSinceServiceVirtual) : 0
 		if itemIntervalHours > 0 {
 			hoursRemainingToDue = max(0, itemIntervalHours - hoursSinceService)
 		} else {
@@ -2279,11 +2351,11 @@ private struct AdditionsTransferSheet: View {
 				Section("Items to Transfer") {
 					ForEach(lineItems, id: \.name) { item in
 						LabeledContent(item.name) {
-							Text(item.cost, format: .currency(code: "USD"))
+							Text(item.cost, format: .currency(code: AppCurrency.code))
 						}
 					}
 					LabeledContent("Total") {
-						Text(totalCost, format: .currency(code: "USD"))
+						Text(totalCost, format: .currency(code: AppCurrency.code))
 							.bold()
 					}
 				}
@@ -2351,6 +2423,7 @@ private struct AdditionsTransferSheet: View {
 	let container = try! ModelContainer(
 		for: Vehicle8.self,
 				 ServiceRecords1.self,
+				 RecordAttachment.self,
 				 MxItems3.self,
 				 MxParts1.self,
 				 Vendors1.self,
@@ -2429,6 +2502,7 @@ private struct AdditionsTransferSheet: View {
 	let container = try! ModelContainer(
 		for: Vehicle8.self,
 				 ServiceRecords1.self,
+				 RecordAttachment.self,
 				 MxItems3.self,
 				 MxParts1.self,
 				 Vendors1.self,

@@ -276,7 +276,7 @@ struct pdfReportTrip: View {
 				("Total Trips", subset.isEmpty ? nil : "\(subset.count)"),
 				("Total Distance", totalDistance != 0 ? NumberFormatter.localizedString(from: NSNumber(value: totalDistance), number: .decimal) : nil),
 				("Total Duration", totalSeconds != 0 ? "\(totalHours)h \(totalMinutes)m" : nil),
-				("Total Fuel Consumed", totalFuelConsumed != 0 ? String(format: "%.1f", totalFuelConsumed) : nil)
+				("Total Fuel Consumed", totalFuelConsumed != 0 ? localizedDecimal(totalFuelConsumed, 1) : nil)
 			]
 		}
 		return PDFReportSummary(title: "TRIP LOG SUMMARY", groups: groups)
@@ -334,7 +334,7 @@ struct pdfReportTrip: View {
 		if let summary = fieldGroup(nil, [
 			("Distance", distance != 0 ? "\(NumberFormatter.localizedString(from: NSNumber(value: distance), number: .decimal))" : nil),
 			("Duration", duration),
-			("Fuel Consumed", trip.fuelConsumed != 0 ? String(format: "%.1f", trip.fuelConsumed) : nil)
+			("Fuel Consumed", trip.fuelConsumed != 0 ? localizedDecimal(trip.fuelConsumed, 1) : nil)
 		]) {
 			groups.append(summary)
 		}
@@ -342,7 +342,7 @@ struct pdfReportTrip: View {
 		if let start = fieldGroup("Start", [
 			("Date/Time", functions.formatDate_DDMMMyy_HHmm(date: trip.tripDateTimeStart)),
 			(Vertical.current.distanceMeterLabel, trip.odometerStart != 0 ? NumberFormatter.localizedString(from: NSNumber(value: trip.odometerStart), number: .decimal) : nil),
-			(Vertical.current.hoursMeterLabel, trip.engHoursStart != 0 ? String(format: "%.1f hrs", trip.engHoursStart) : nil),
+			(Vertical.current.hoursMeterLabel, trip.engHoursStart != 0 ? "\(localizedDecimal(trip.engHoursStart, 1)) hrs" : nil),
 			("Location", text(trip.locationStart)),
 			("Fuel Level", text(trip.fuelLevelStart)),
 			("DEF Level", text(trip.defLevelFraction))
@@ -353,7 +353,7 @@ struct pdfReportTrip: View {
 		if let end = fieldGroup("End", [
 			("Date/Time", trip.tripDateTimeEnd > trip.tripDateTimeStart ? functions.formatDate_DDMMMyy_HHmm(date: trip.tripDateTimeEnd) : nil),
 			(Vertical.current.distanceMeterLabel, trip.odometerEnd != 0 ? NumberFormatter.localizedString(from: NSNumber(value: trip.odometerEnd), number: .decimal) : nil),
-			(Vertical.current.hoursMeterLabel, trip.engHoursEnd != 0 ? String(format: "%.1f hrs", trip.engHoursEnd) : nil),
+			(Vertical.current.hoursMeterLabel, trip.engHoursEnd != 0 ? "\(localizedDecimal(trip.engHoursEnd, 1)) hrs" : nil),
 			("Location", text(trip.locationEnd)),
 			("Fuel Level", text(trip.fuelLevelEnd)),
 			("DEF Level", text(trip.defLevelEndFraction))
@@ -374,7 +374,7 @@ struct pdfReportTrip: View {
 		var parts: [String] = []
 		if !r.isEmpty { parts.append(r) }
 		if !l.isEmpty { parts.append(l) }
-		if fuelAdded != 0 { parts.append("\(String(format: "%.1f", fuelAdded)) gal") }
+		if fuelAdded != 0 { parts.append("\(localizedDecimal(fuelAdded, 1)) gal") }
 		if let dateTime { parts.append(functions.formatDate_DDMMM(date: dateTime)) }
 		return parts.joined(separator: " • ")
 	}
@@ -390,7 +390,7 @@ struct pdfReportTrip: View {
 			("Stop 4", stopLine(reason: trip.stopReason4, location: trip.fuelLocation4, fuelAdded: trip.fuelAdded4, dateTime: trip.fuelDateTime4)),
 			("Stop 5", stopLine(reason: trip.stopReason5, location: trip.fuelLocation5, fuelAdded: trip.fuelAdded5, dateTime: trip.fuelDateTime5)),
 			("Stop 6", stopLine(reason: trip.stopReason6, location: trip.fuelLocation6, fuelAdded: trip.fuelAdded6, dateTime: trip.fuelDateTime6)),
-			("Total Fuel Added", totalFuelAdded != 0 ? "\(String(format: "%.1f", totalFuelAdded)) gal" : nil)
+			("Total Fuel Added", totalFuelAdded != 0 ? "\(localizedDecimal(totalFuelAdded, 1)) gal" : nil)
 		]) {
 			groups.append(stops)
 		}

@@ -13,6 +13,27 @@ import SwiftData
 struct Picker_PartsUnit: View {
 	let label: String
 	@Binding var data: String
+	// User-added units, stored as a newline-separated list so they persist across all parts forms
+	@AppStorage("customPartsUnits") private var customUnitsRaw = ""
+	@FocusState private var isTextFocused: Bool
+
+	private static let builtInTags = ["Each", "gal", "qt", "pt", "c", "fl oz", "ml", "l"]
+
+	private var customUnits: [String] {
+		customUnitsRaw.split(separator: "\n").map(String.init)
+	}
+
+	private func isKnown(_ unit: String) -> Bool {
+		(Self.builtInTags + customUnits).contains { $0.caseInsensitiveCompare(unit) == .orderedSame }
+	}
+
+	// Saves a newly typed unit so it appears in the picker from now on
+	private func addCurrentUnitIfNew() {
+		let trimmed = data.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !trimmed.isEmpty, !isKnown(trimmed) else { return }
+		customUnitsRaw = (customUnits + [trimmed]).joined(separator: "\n")
+	}
+
 	var body: some View {
 		HStack(spacing: 6) {
 			Text(label)
@@ -26,10 +47,23 @@ struct Picker_PartsUnit: View {
 				Text("Fluid Ounce").tag("fl oz")
 				Text("Milliliter").tag("ml")
 				Text("Liter").tag("l")
+				ForEach(customUnits, id: \.self) { unit in
+					Text(unit).tag(unit)
+				}
+				// Keep an unsaved/in-progress value selectable so the picker doesn't go blank
+				if !data.isEmpty && !isKnown(data) {
+					Text(data).tag(data)
+				}
 			}
 				.pickerModifier_Short()
 			TextField("", text: $data)
 				.textViewModified_Medium()
+				.focused($isTextFocused)
+				.onSubmit { addCurrentUnitIfNew() }
+				.onChange(of: isTextFocused) { _, focused in
+					if !focused { addCurrentUnitIfNew() }
+				}
+				.onDisappear { addCurrentUnitIfNew() }
 		}
 	}
 }
@@ -345,6 +379,26 @@ struct Picker_Press: View {
 			Picker("", selection: $data) {
 				Text("lb/in²").tag("PSI")
 				Text("Pascal- N/m­²").tag("Pa")
+			}
+			.pickerModifier()
+			TextField("", text: $data)
+				.textViewModified_Medium()
+		}
+	}
+}
+
+// MARK: label + picker depth (fuel tank stick reading)
+struct Picker_Depth: View {
+	let label: String
+	@Binding var data: String
+	var body: some View {
+		HStack(spacing: 6) {
+			Text(label)
+				.textLabelModified()
+			Picker("", selection: $data) {
+				Text("Inch").tag("in")
+				Text("Centimeter").tag("cm")
+				Text("Millimeter").tag("mm")
 			}
 			.pickerModifier()
 			TextField("", text: $data)

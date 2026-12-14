@@ -120,6 +120,7 @@ struct InsuranceExpirationsCard: View {
 	let recurringCosts: [DashboardView.RecurringCost]
 	let formatDate: (Date) -> String
 	let formatCurrency: (Double) -> String
+	var onRenewed: () -> Void = {}
 
 	private var monthlyTotal: Double { recurringCosts.reduce(0) { $0 + $1.monthlyCost } }
 	private var annualTotal:  Double { monthlyTotal * 12 }
@@ -181,30 +182,7 @@ struct InsuranceExpirationsCard: View {
 						.foregroundStyle(.secondary)
 				} else {
 					ForEach(alerts) { alert in
-						HStack {
-							VStack(alignment: .leading) {
-								Text("\(alert.year) \(alert.vehicleName)")
-									.font(.subheadline).bold()
-								Text("Expires: \(formatDate(alert.expiration))")
-									.font(.caption).foregroundStyle(.secondary)
-							}
-							Spacer()
-							HStack(spacing: 6) {
-								if alert.daysRemaining <= 30 {
-									if #available(iOS 17, macOS 14, *) {
-										Image(systemName: "exclamationmark.circle.fill")
-											.foregroundStyle(.red)
-											.symbolEffect(.pulse, options: .repeating)
-									} else {
-										Image(systemName: "exclamationmark.circle.fill")
-											.foregroundStyle(.red)
-									}
-								}
-								Text("\(alert.daysRemaining) days")
-									.font(.caption.monospacedDigit())
-									.foregroundStyle(alert.daysRemaining <= 30 ? .red : (alert.daysRemaining <= 60 ? .orange : .yellow))
-							}
-						}
+						InsuranceAlertRow(alert: alert, formatDate: formatDate, onRenewed: onRenewed)
 						Divider()
 					}
 				}
@@ -258,5 +236,118 @@ struct RecurringCostRow: View {
 				}
 			}
 		}
+	}
+}
+
+// MARK: - Shared insurance alert row
+
+struct InsuranceAlertRow: View {
+	let alert: DashboardView.InsuranceAlert
+	let formatDate: (Date) -> String
+	var onRenewed: () -> Void = {}
+
+	@Environment(\.modelContext) private var modelContext
+	@State private var renewedTo: Date?
+	@State private var showingRenew = false
+
+	// Reflects a renewal immediately, before the dashboard recomputes its alerts.
+	private var expiration: Date { renewedTo ?? alert.expiration }
+	private var daysRemaining: Int {
+		renewedTo.map { Calendar.current.dateComponents([.day], from: Date(), to: $0).day ?? 0 } ?? alert.daysRemaining
+	}
+	private var tint: Color { daysRemaining <= 30 ? .red : (daysRemaining <= 60 ? .orange : .yellow) }
+
+	var body: some View {
+		HStack {
+			VStack(alignment: .leading, spacing: 2) {
+				Text("\(alert.year) \(alert.vehicleName)")
+					.font(.subheadline).bold()
+				Text("Expires: \(formatDate(expiration))")
+					.font(.caption).foregroundStyle(.secondary)
+				Button("Renew Policy") { showingRenew = true }
+					.font(.caption.bold())
+					.buttonStyle(.borderless)
+			}
+			Spacer()
+			HStack(spacing: 6) {
+				if daysRemaining <= 30 {
+					if #available(iOS 17, macOS 14, *) {
+						Image(systemName: "exclamationmark.circle.fill")
+							.foregroundStyle(.red)
+							.symbolEffect(.pulse, options: .repeating)
+					} else {
+						Image(systemName: "exclamationmark.circle.fill")
+							.foregroundStyle(.red)
+					}
+				}
+				Text("\(daysRemaining) days")
+					.font(.caption.monospacedDigit())
+					.foregroundStyle(tint)
+			}
+		}
+		.sheet(isPresented: $showingRenew) {
+			RenewPolicySheet(vehicleName: alert.vehicleName, currentExpiration: expiration) { newDate in
+				renew(to: newDate)
+			}
+		}
+	}
+
+	private func renew(to newDate: Date) {
+		let name = alert.vehicleName
+		var fd = FetchDescriptor<Vehicle8>(predicate: #Predicate { $0.name == name })
+		fd.fetchLimit = 1
+		guard let vehicle = try? modelContext.fetch(fd).first else { return }
+		vehicle.insuranceExpiration = newDate
+		try? modelContext.save()
+		renewedTo = newDate
+		onRenewed()
+	}
+}
+
+// MARK: - Renew policy sheet
+
+struct RenewPolicySheet: View {
+	let vehicleName: String
+	let currentExpiration: Date
+	let onSave: (Date) -> Void
+
+	@Environment(\.dismiss) private var dismiss
+	@State private var newDate: Date
+
+	init(vehicleName: String, currentExpiration: Date, onSave: @escaping (Date) -> Void) {
+		self.vehicleName = vehicleName
+		self.currentExpiration = currentExpiration
+		self.onSave = onSave
+		// Default to one year past the current expiration (never in the past).
+		let base = max(currentExpiration, Date())
+		_newDate = State(initialValue: Calendar.current.date(byAdding: .year, value: 1, to: base) ?? base)
+	}
+
+	var body: some View {
+		VStack(spacing: 16) {
+			Text("Renew Policy")
+				.font(.headline)
+			Text(vehicleName)
+				.font(.subheadline)
+				.foregroundStyle(.secondary)
+			DatePicker("New expiration", selection: $newDate, displayedComponents: .date)
+				.datePickerStyle(.graphical)
+			HStack {
+				Button("Cancel", role: .cancel) { dismiss() }
+					.keyboardShortcut(.cancelAction)
+				Spacer()
+				Button("Save") {
+					onSave(newDate)
+					dismiss()
+				}
+				.keyboardShortcut(.defaultAction)
+				.buttonStyle(.borderedProminent)
+			}
+		}
+		.padding()
+		.frame(minWidth: 320)
+		#if os(iOS)
+		.presentationDetents([.medium, .large])
+		#endif
 	}
 }

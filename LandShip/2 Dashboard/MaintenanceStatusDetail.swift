@@ -1,7 +1,11 @@
 import SwiftUI
 import Charts
+import SwiftData
 
 struct MaintenanceStatusDetailView: View {
+    @Query(filter: #Predicate<Settings1> { $0.userName == "primary1" }) private var settingsFetched: [Settings1]
+    /// Distance unit chosen in Settings (e.g. mi, km)
+    private var distanceUnit: String { settingsFetched.first?.unitDistance ?? "" }
     let vehicleStatuses: [DashboardView.VehicleMaintenanceStatus]
     let nextDue: [DashboardView.UpcomingDue]
     let dueSummary: DashboardView.DueSummary
@@ -67,7 +71,7 @@ struct MaintenanceStatusDetailView: View {
                             HStack {
                                 VStack(alignment: .leading) {
                                     Text("Overdue").bold()
-                                    Text("• Miles: \(dueSummary.overdueMiles)")
+                                    Text("• \(Functions().distanceName(distanceUnit)): \(dueSummary.overdueMiles)")
                                     Text("• Hours: \(dueSummary.overdueHours)")
                                     Text("• Time: \(dueSummary.overdueTime)")
                                 }

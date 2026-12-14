@@ -23,5 +23,9 @@ struct TravelActivityAttributes: ActivityAttributes {
 	var logName: String
 	var vehicleName: String
 	var startDate: Date
+	/// The app's display name, shown beside the timer in the compact Dynamic Island.
+	var appName: String
+	/// SF Symbol for the vehicle type (car, airplane, boat).
+	var symbolName: String
 }
 #endif

@@ -99,6 +99,7 @@ struct ContentView: View {
 	// Manual backups only — automatic backups track their own timestamp
 	// (StorageKey.lastAutoBackupDate) so the two are never conflated.
 	@AppStorage(StorageKey.lastBackupDate) private var lastBackupDateInterval: Double = 0
+	@AppStorage(StorageKey.lastBackupSizeText) private var lastBackupSizeText: String = ""
 	// Security-scoped bookmark to the folder the last manual backup was saved to
 	// (an arbitrary, user-picked location), so it can be revealed later.
 	@AppStorage(StorageKey.lastManualBackupBookmark) private var lastManualBackupBookmark: Data = Data()
@@ -154,6 +155,30 @@ struct ContentView: View {
 	// .onChange(of: scenePhase) still re-checks each time the app becomes active.
 	private static var didCheckAutoBackupOnLaunch = false
 	
+	// MARK: - Active travel log
+
+#if os(iOS)
+	private var tripRouter: ActiveTripRouter { ActiveTripRouter.shared }
+
+	/// Presents the active travel log in edit mode, scrolled to `target`. It's shown as a sheet
+	/// over whatever screen is up, so it opens on the first tap from anywhere in the app — a push
+	/// into the travel log list was dropped while that list was still sliding in.
+	private func openActiveTravelLog(_ trip: TripLog2, at target: TripFormTarget) {
+		tripRouter.openTarget = target
+		tripRouter.openTrip = trip
+	}
+
+	private var openTravelLogBinding: Binding<TripLog2?> {
+		Binding(
+			get: { tripRouter.openTrip },
+			set: { newValue in
+				tripRouter.openTrip = newValue
+				if newValue == nil { tripRouter.openTarget = nil }
+			}
+		)
+	}
+#endif
+
 	// MARK: - Body
 
     // Sidebar column, shared between the 3-column layout and the iPad-Dashboard 2-column layout.
@@ -279,6 +304,29 @@ struct ContentView: View {
 
 	var body: some View {
         splitRoot
+#if os(iOS)
+		// iPhone: a running-stats bar for a travel log that has been started but not ended,
+		// visible on every screen. Opens the log at its Travel End section.
+		.sheet(item: openTravelLogBinding) { trip in
+			NavigationStack {
+				EditTripLog(dataSet: trip, startEditing: true, scrollTo: tripRouter.openTarget)
+					.id(trip.id)
+					.toolbar {
+						ToolbarItem(placement: .cancellationAction) {
+							Button("Close") { tripRouter.openTrip = nil; tripRouter.openTarget = nil }
+						}
+					}
+			}
+		}
+		.safeAreaInset(edge: .bottom, spacing: 0) {
+			if !isPad {
+				ActiveTripOverlay(
+					onEndTravelDay: { openActiveTravelLog($0, at: .travelEnd) },
+					onAddStop: { openActiveTravelLog($0, at: .nextStop) }
+				)
+			}
+		}
+#endif
 		.sheet(isPresented: $showingSettingsSheet) {
 			SettingsEditorView(onRestoreRequested: { url in
 				showingSettingsSheet = false
@@ -340,6 +388,7 @@ struct ContentView: View {
                     backupSuccessMessage = summary
                     isBackupSuccessPresented = true
                     lastBackupDateInterval = Date().timeIntervalSince1970
+                    lastBackupSizeText = BackupService.formatBytes(BackupService.totalSize(of: url))
                     saveLastManualBackupBookmark(for: url)
                     InAppLogger.shared.log("Backup export succeeded: \(url.lastPathComponent)")
                 case .failure(let error):
@@ -735,14 +784,18 @@ struct ContentView: View {
 	/// Safe to call opportunistically — it's a no-op unless enabled and overdue.
 	private func checkAutoBackupIfNeeded() {
 		guard AutoBackupService.isDue() else { return }
+		// Refuses a second concurrent run, and a retry after a run that was killed mid-way.
+		guard AutoBackupService.beginAttempt() else { return }
 		do {
 			// Must happen here, synchronously, on the main actor — ModelContext isn't
 			// Sendable and can't be fetched from a background task.
 			let mediaSnapshots = try BackupService.collectMediaSnapshots(context: modelContext)
 			Task {
 				await AutoBackupService.run(mediaSnapshots: mediaSnapshots)
+				AutoBackupService.endAttempt()
 			}
 		} catch {
+			AutoBackupService.endAttempt()
 			InAppLogger.shared.log("Automatic backup snapshot collection failed: \(error.localizedDescription)")
 		}
 	}
@@ -1056,25 +1109,34 @@ private struct SidebarView: View {
 	var onShowManageAutoBackups: () -> Void
 
 	@AppStorage(StorageKey.lastBackupDate) private var lastBackupDateInterval: Double = 0
+	@AppStorage(StorageKey.lastBackupSizeText) private var lastBackupSizeText: String = ""
 	@AppStorage(StorageKey.lastManualBackupBookmark) private var lastManualBackupBookmark: Data = Data()
 	@AppStorage(StorageKey.lastAutoBackupDate) private var lastAutoBackupDateInterval: Double = 0
+	@AppStorage(StorageKey.lastAutoBackupSizeText) private var lastAutoBackupSizeText: String = ""
+	@AppStorage(StorageKey.autoBackupInterval) private var autoBackupIntervalRaw: String = AutoBackupInterval.off.rawValue
+	// Same flag AutoBackupService.isDue() gates on (Entitlement.cachedIsFullVersion).
+	@AppStorage(StorageKey.fullVersionUnlocked) private var isFullVersionUnlocked: Bool = false
+
+	/// Compact "3/4/26 2:05 PM 47 MB" — the size is omitted for backups made before it was recorded.
+	private func compactBackupLabel(interval: Double, sizeText: String) -> String {
+		let df = DateFormatter()
+		df.dateStyle = .short
+		df.timeStyle = .short
+		let stamp = df.string(from: Date(timeIntervalSince1970: interval))
+		return sizeText.isEmpty ? stamp : "\(stamp) \(sizeText)"
+	}
 
 	private var lastBackupLabel: String {
-		guard lastBackupDateInterval > 0 else { return "No backup on record" }
-		let date = Date(timeIntervalSince1970: lastBackupDateInterval)
-		let df = DateFormatter()
-		df.dateStyle = .medium
-		df.timeStyle = .short
-		return df.string(from: date)
+		guard lastBackupDateInterval > 0 else { return "none" }
+		return compactBackupLabel(interval: lastBackupDateInterval, sizeText: lastBackupSizeText)
 	}
 
 	private var lastAutoBackupLabel: String {
-		guard lastAutoBackupDateInterval > 0 else { return "None yet" }
-		let date = Date(timeIntervalSince1970: lastAutoBackupDateInterval)
-		let df = DateFormatter()
-		df.dateStyle = .medium
-		df.timeStyle = .short
-		return df.string(from: date)
+		let isOff = (AutoBackupInterval(rawValue: autoBackupIntervalRaw) ?? .off) == .off
+		let base = lastAutoBackupDateInterval > 0
+			? compactBackupLabel(interval: lastAutoBackupDateInterval, sizeText: lastAutoBackupSizeText)
+			: "none"
+		return isOff ? "(OFF) " + base : base
 	}
 
 	/// Resolves the bookmarked manual-backup location and reveals it: in Finder on macOS,
@@ -1239,14 +1301,14 @@ private struct SidebarView: View {
 				HStack(spacing: 0) {
 					Spacer().frame(width: 32)
 					if lastManualBackupBookmark.isEmpty {
-						Text("Last Manual Backup: " + lastBackupLabel)
+						Text("Last Manual " + lastBackupLabel)
 							.font(.caption2)
 							.foregroundStyle(.secondary)
 					} else {
 						Button {
 							revealLastManualBackup()
 						} label: {
-							Text("Last Manual Backup: " + lastBackupLabel)
+							Text("Last Manual " + lastBackupLabel)
 								.font(.caption2)
 								.underline()
 								.foregroundStyle(.tint)
@@ -1258,21 +1320,40 @@ private struct SidebarView: View {
 				}
 				.listRowBackground(Color.clear)
 
-				HStack(spacing: 0) {
-					Spacer().frame(width: 32)
-					Button {
-						onShowManageAutoBackups()
-					} label: {
-						Text("Last Auto Backup: " + lastAutoBackupLabel)
-							.font(.caption2)
-							.underline()
-							.foregroundStyle(.tint)
+				// Auto backup only runs with the full version, so in trial this row is replaced by
+				// a prompt that explains why and offers the upgrade.
+				if isFullVersionUnlocked {
+					HStack(spacing: 0) {
+						Spacer().frame(width: 32)
+						Button {
+							onShowManageAutoBackups()
+						} label: {
+							Text("Last Auto " + lastAutoBackupLabel)
+								.font(.caption2)
+								.underline()
+								.foregroundStyle(.tint)
+						}
+						.buttonStyle(.plain)
+						.accessibilityHint("Opens the Manage Auto-Backups screen")
+						Spacer()
 					}
-					.buttonStyle(.plain)
-					.accessibilityHint("Opens the Manage Auto-Backups screen")
-					Spacer()
+					.listRowBackground(Color.clear)
+				} else {
+					HStack(spacing: 0) {
+						Spacer().frame(width: 32)
+						Button {
+							entitlements.paywallContext = .autoBackup
+						} label: {
+							Text("Auto backup requires the full version")
+								.font(.caption2)
+								.foregroundStyle(.orange)
+						}
+						.buttonStyle(.plain)
+						.accessibilityHint("Shows the options for unlocking the full version")
+						Spacer()
+					}
+					.listRowBackground(Color.clear)
 				}
-				.listRowBackground(Color.clear)
 
 				Button {
 					onRestoreTapped()

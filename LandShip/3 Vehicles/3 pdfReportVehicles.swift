@@ -325,7 +325,7 @@ struct pdfReportVehicles: View {
 		if let usage = fieldGroup("Usage", [
 			(showsDistance ? Vertical.current.distanceMeterLabel : "", showsDistance ? num(vehicle.mileage, unit: distanceUnit) : nil),
 			(showsDistance ? "\(Vertical.current.distanceMeterLabel) (Virtual)" : "", showsDistance ? num(vehicle.mileageVirtual, unit: distanceUnit) : nil),
-			(Vertical.current.hoursMeterLabel, vehicle.engHours != 0 ? String(format: "%.1f hrs", vehicle.engHours) : nil),
+			(Vertical.current.hoursMeterLabel, vehicle.engHours != 0 ? "\(localizedDecimal(vehicle.engHours, 1)) hrs" : nil),
 			("Doors", vehicle.doors > 0 ? "\(vehicle.doors)" : nil),
 			("Seats", vehicle.seats > 0 ? "\(vehicle.seats)" : nil)
 		]) {

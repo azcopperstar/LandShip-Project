@@ -94,6 +94,9 @@ class MxItems3 {
 	// than picked as a standalone master item. Purely advisory — surfaced as a label in
 	// picker dropdowns, never filters what can be picked.
 	var isSubItem: Bool = false
+	// Which odometer the mileage interval is measured against: 0 = actual, 1 = virtual
+	// (e.g. a towed vehicle's miles), 2 = both (due when either reaches the interval).
+	var odometerBasis: Int = 0
 
 
 	init(
@@ -203,5 +206,24 @@ extension MxItems3 {
 	/// distinguishable from standalone master items in the same list.
 	var pickerLabel: String {
 		isSubItem ? "\(mxName) (Sub-Item)" : mxName
+	}
+}
+
+extension MxItems3 {
+	/// Distance travelled since the last service on the odometer(s) this item tracks
+	/// (`odometerBasis`: 0 actual, 1 virtual, 2 both = whichever has travelled further).
+	/// `current`/`last` are readings on that same odometer, so callers can show them together.
+	func odometerProgress(currentMiles: Int, lastMiles: Int, currentVirtual: Int, lastVirtual: Int)
+		-> (since: Int, usesVirtual: Bool, current: Int, last: Int) {
+		let actualSince = (lastMiles > 0 && currentMiles >= lastMiles) ? (currentMiles - lastMiles) : 0
+		let virtualSince = (lastVirtual > 0 && currentVirtual >= lastVirtual) ? (currentVirtual - lastVirtual) : 0
+		switch odometerBasis {
+		case 1:
+			return (virtualSince, true, currentVirtual, lastVirtual)
+		case 2 where virtualSince > actualSince:
+			return (virtualSince, true, currentVirtual, lastVirtual)
+		default:
+			return (actualSince, false, currentMiles, lastMiles)
+		}
 	}
 }

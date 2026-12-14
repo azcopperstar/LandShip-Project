@@ -70,6 +70,7 @@ struct EditParts: View {
 	@State private var createdAt = Date()
 	@State private var updatedAt = Date()
 	@State private var vehicleId = ""
+	@State private var assignedVehicles: [String] = []
 	@State private var vehicleSystem = ""
 	@State private var partCategory = ""
 	@State private var allPartCategories: [String] = []
@@ -102,7 +103,6 @@ struct EditParts: View {
 	@State private var image2Description: String = ""
 	@State private var image3Description: String = ""
 
-	@State private var selectedVehicle: Vehicle8?
 	@State private var selectedVendor: Vendors1?
 
 	// Aviation compliance (AeroTrax only, see Vertical.enabledFeatures.partCompliance).
@@ -138,6 +138,7 @@ struct EditParts: View {
 		self._createdAt = State(initialValue: mxParts.createdAt)
 		self._updatedAt = State(initialValue: mxParts.updatedAt)
 		self._vehicleId = State(initialValue: mxParts.vehicleId)
+			self._assignedVehicles = State(initialValue: mxParts.assignedVehicleNames)
 		self._vehicleSystem = State(initialValue: mxParts.vehicleSystem)
 		self._partCategory = State(initialValue: mxParts.partCategory)
 		self._partName = State(initialValue: mxParts.partName)
@@ -175,25 +176,9 @@ struct EditParts: View {
 					VStack {
 						SectionText(label: "GENERAL")
 
-						LabeledContent {
-							ModelPicker<Vehicle8>(
-								selection: $selectedVehicle,
-								title: Vertical.current.assetSingular,
-								includeEmptyChoice: true,
-								emptyChoiceLabel: FleetScope.allDisplayLabel,
-								autoSelectFirst: false,
-								sort: [SortDescriptor(\.name, order: .forward)],
-								labelProvider: { v in "\(v.year) \(v.displayName)"},
-								thumbnailData: { $0.image1 },
-								onSelectionChanged: { sel in
-									vehicleId = sel?.name ?? "All Vehicles"
-								}
-							)
-							.fixedSize(horizontal: true, vertical: true)
-						} label: {
-							Text(Vertical.current.assetSingular)
-								.textLabelModified()
-						}
+							PartVehicleMultiPicker(selected: $assignedVehicles, vehicles: vehicles) { names in
+								vehicleId = names.first ?? "All Vehicles"
+							}
 
 						Picker_VehicleSystem(label: "\(Vertical.current.assetSingular) System", data: $vehicleSystem)
 
@@ -223,13 +208,13 @@ struct EditParts: View {
 					VStack {
 						SectionText(label: "PART DETAILS")
 						
-						HStack{LabelDataTextview(label: "Part Name", data: $partName)}
+						HStack{LabelDataTextview(label: "Part Name", data: $partName, capitalizeWords: true)}
 						Text("Renaming this part offers to update any records that reference it by name.")
 							.font(.caption)
 							.foregroundStyle(.secondary)
 							.frame(maxWidth: .infinity, alignment: .trailing)
-						HStack{LabelDataTextview(label: "Part #", data: $partNumber)}
-						HStack{LabelDataTextview(label: "Manufacturer", data: $partManufacture)}
+						HStack{LabelDataTextview(label: "Part #", data: $partNumber, uppercase: true)}
+						HStack{LabelDataTextview(label: "Manufacturer", data: $partManufacture, capitalizeWords: true)}
 						HStack{LabelDataTextview(label: "Description", data: $partDescription)}
 					}
 				}
@@ -289,14 +274,14 @@ struct EditParts: View {
 								.textLabelModified()
 						}
 
-						HStack{LabelDataTextview(label: "New Supplier", data: $newSupplierName)}
+						HStack{LabelDataTextview(label: "New Supplier", data: $newSupplierName, capitalizeWords: true)}
 						Text("Not in the list above? Type a name here to add it as a new supplier when you save.")
 							.font(.caption)
 							.foregroundStyle(.secondary)
 							.frame(maxWidth: .infinity, alignment: .trailing)
 						HStack{LabelDataTextview(label: "Website", data: $supplierWebsite)}
-						HStack{LabelDataTextview(label: "Source", data: $partSource)}
-						HStack{LabelDataTextview(label: "Location", data: $partLocation)}
+						HStack{LabelDataTextview(label: "Source", data: $partSource, capitalizeWords: true)}
+						HStack{LabelDataTextview(label: "Location", data: $partLocation, capitalizeWords: true)}
 						HStack{LabelDataTextview(label: "Status", data: $partStatus)}
 					}
 				}
@@ -479,12 +464,7 @@ struct EditParts: View {
 			}// end of scroll
 
 			.onAppear {
-				// Preselect the Vehicle picker from the current vehicleId when possible.
-				if vehicleId.isEmpty || vehicleId == "All Vehicles" {
-					selectedVehicle = nil
-				} else {
-					selectedVehicle = vehicles.first(where: { $0.name == vehicleId })
-				}
+				// The vehicle multi-picker reads `assignedVehicles` directly; nothing to preselect.
 
 				// Preselect the Vendor picker from the current partSupplier when possible.
 				// Source is a separate, independent field and is intentionally never used
@@ -583,7 +563,7 @@ struct EditParts: View {
 				CardView {
 					VStack{
 						SectionText(label: "GENERAL")
-						HStack{LabelDataText(label: Vertical.current.assetSingular, data: Functions().getVehicleDisplayName(vehicleId: dataSet.vehicleId, context: modelContext))}
+						HStack{LabelDataText(label: Vertical.current.assetSingular, data: dataSet.isAllVehicles ? dataSet.vehicleAssignmentSummary : dataSet.assignedVehicleNames.map { Functions().getVehicleDisplayName(vehicleId: $0, context: modelContext) }.joined(separator: ", "))}
 						HStack{LabelDataText(label: "\(Vertical.current.assetSingular) System", data: functions.cleanOptional(inputString: dataSet.vehicleSystem))}
 						if dataSet.partCategory != "" {
 							HStack{LabelDataText(label: "Display Category", data: functions.cleanOptional(inputString: dataSet.partCategory))}
@@ -940,7 +920,7 @@ struct EditParts: View {
 		dataSet.inactive = inactive
 		dataSet.createdAt = createdAt
 		dataSet.updatedAt = Date()
-		dataSet.vehicleId = vehicleId
+			dataSet.assignedVehicleNames = assignedVehicles
 		dataSet.vehicleSystem = vehicleSystem
 		dataSet.partCategory = partCategory
 		dataSet.partName = trimmed(partName)
@@ -1021,27 +1001,30 @@ struct EditParts: View {
 	private func createSystemIfNeeded() {
 		let name = vehicleSystem.trimmingCharacters(in: .whitespacesAndNewlines)
 		guard !name.isEmpty else { return }
-		let vId = vehicleId
-		let fetch = FetchDescriptor<VehicleSystems1>(predicate: #Predicate<VehicleSystems1> {
-			$0.systemName == name && $0.vehicleId == vId
-		})
-		let exists = (try? modelContext.fetch(fetch))?.isEmpty == false
-		guard !exists else { return }
-		let newSystem = VehicleSystems1(
-			vehicleId: vId,
-			systemName: name,
-			systemDescription: "",
-			systemType: "",
-			systemManufacturer: "",
-			systemModel: "",
-			systemSerialNumber: "",
-			systemPartNumber: "",
-			systemLocation: "",
-			systemStatus: "",
-			systemNotes: "",
-			systemImage: nil
-		)
-		modelContext.insert(newSystem)
+		// A system belongs to one vehicle, so a multi-vehicle part gets one for each assigned vehicle.
+		let targets = assignedVehicles.isEmpty ? [vehicleId] : assignedVehicles
+		for vId in targets {
+			let fetch = FetchDescriptor<VehicleSystems1>(predicate: #Predicate<VehicleSystems1> {
+				$0.systemName == name && $0.vehicleId == vId
+			})
+			let exists = (try? modelContext.fetch(fetch))?.isEmpty == false
+			guard !exists else { continue }
+			let newSystem = VehicleSystems1(
+				vehicleId: vId,
+				systemName: name,
+				systemDescription: "",
+				systemType: "",
+				systemManufacturer: "",
+				systemModel: "",
+				systemSerialNumber: "",
+				systemPartNumber: "",
+				systemLocation: "",
+				systemStatus: "",
+				systemNotes: "",
+				systemImage: nil
+			)
+			modelContext.insert(newSystem)
+		}
 	}
 
 	/// Resolves the part's Supplier and persists that choice into the `Vendors1` database,
@@ -1366,3 +1349,75 @@ private extension EditParts {
 		.modelContainer(container)
 }
 
+
+
+// MARK: - Multi-vehicle picker
+
+/// Inline expandable checklist for assigning a part to any number of vehicles. An empty selection
+/// means "All Vehicles". `selected` holds vehicle names (primary first); `onChange` reports the new
+/// list so the caller can mirror the primary into its own state.
+struct PartVehicleMultiPicker: View {
+	@Binding var selected: [String]
+	let vehicles: [Vehicle8]
+	var onChange: ([String]) -> Void = { _ in }
+
+	@State private var isExpanded = false
+
+	private var summary: String {
+		selected.isEmpty ? FleetScope.allDisplayLabel : selected.joined(separator: ", ")
+	}
+
+	/// Active vehicles, plus any inactive ones the part is already assigned to so they can be unchecked.
+	private var choices: [Vehicle8] {
+		vehicles
+			.filter { !$0.inactive || selected.contains($0.name) }
+			.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+	}
+
+	var body: some View {
+		VStack(alignment: .trailing, spacing: 6) {
+			HStack(spacing: 6) {
+				Text(Vertical.current.assetSingular)
+					.textLabelModified()
+				Spacer(minLength: 8)
+				Button {
+					withAnimation { isExpanded.toggle() }
+				} label: {
+					HStack(spacing: 4) {
+						Text(summary)
+							.multilineTextAlignment(.trailing)
+						Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+							.font(.caption)
+					}
+				}
+				.buttonStyle(.plain)
+			}
+			if isExpanded {
+				VStack(alignment: .trailing, spacing: 6) {
+					Toggle(FleetScope.allDisplayLabel, isOn: Binding(
+						get: { selected.isEmpty },
+						set: { on in if on { update([]) } }
+					))
+					ForEach(choices, id: \.name) { v in
+						Toggle("\(v.year) \(v.displayName)", isOn: Binding(
+							get: { selected.contains(v.name) },
+							set: { on in
+								var names = selected
+								if on { if !names.contains(v.name) { names.append(v.name) } }
+								else { names.removeAll { $0 == v.name } }
+								update(names)
+							}
+						))
+					}
+				}
+				.font(.subheadline)
+				.frame(maxWidth: .infinity, alignment: .trailing)
+			}
+		}
+	}
+
+	private func update(_ names: [String]) {
+		selected = names
+		onChange(names)
+	}
+}

@@ -13,7 +13,7 @@ import Combine
 func formattedImageSize(from data: Data?) -> String {
 	guard let count = data?.count else { return "" }
 	let kb = Double(count) / 1024.0
-	return String(format: "Image size: %.0f KB", kb)
+	return "Image size: \(localizedDecimal(kb, 0)) KB"
 }
 
 #if os(iOS)
@@ -164,43 +164,105 @@ struct Image_View_Details: View {
 	}
 }
 
+/// Pinch / drag / double-tap zoomable image with optional 90° rotation. Zoom is clamped to
+/// 1x...6x; at 1x the image is aspect-fit and panning is disabled (offset resets).
+struct ZoomableImage: View {
+	let image: Image
+	@Binding var scale: CGFloat
+	@Binding var rotation: Double
+
+	@State private var offset: CGSize = .zero
+	@State private var lastOffset: CGSize = .zero
+	@State private var pinchBase: CGFloat?
+
+	private let minScale: CGFloat = 1
+	private let maxScale: CGFloat = 6
+
+	var body: some View {
+		image
+			.resizable()
+			.scaledToFit()
+			.rotationEffect(.degrees(rotation))
+			.scaleEffect(scale)
+			.offset(offset)
+			.frame(maxWidth: .infinity, maxHeight: .infinity)
+			.contentShape(Rectangle())
+			.clipped()
+			.gesture(
+				MagnifyGesture()
+					.onChanged { value in
+						let base = pinchBase ?? scale
+						pinchBase = base
+						scale = min(max(base * value.magnification, minScale), maxScale)
+					}
+					.onEnded { _ in
+						pinchBase = nil
+						if scale <= minScale { resetOffset() }
+					}
+			)
+			.simultaneousGesture(
+				DragGesture()
+					.onChanged { value in
+						guard scale > minScale else { return }
+						offset = CGSize(width: lastOffset.width + value.translation.width,
+										height: lastOffset.height + value.translation.height)
+					}
+					.onEnded { _ in lastOffset = offset }
+			)
+			.onTapGesture(count: 2) {
+				withAnimation(.snappy) {
+					if scale > minScale {
+						scale = minScale
+						resetOffset()
+					} else {
+						scale = 2.5
+					}
+				}
+			}
+			.onChange(of: scale) { _, newValue in
+				if newValue <= minScale { resetOffset() }
+			}
+	}
+
+	private func resetOffset() {
+		offset = .zero
+		lastOffset = .zero
+	}
+}
+
 struct LargeImageViewer: View {
 	var imageData: Data?
 	@Environment(\.dismiss) private var dismiss
+
+	@State private var scale: CGFloat = 1
+	@State private var rotation: Double = 0
+
+	private var decodedImage: Image? {
+		guard let imageData else { return nil }
+#if os(macOS)
+		guard let nsImage = NSImage(data: imageData) else { return nil }
+		return Image(nsImage: nsImage)
+#elseif os(iOS)
+		guard let uiImage = UIImage(data: imageData) else { return nil }
+		return Image(uiImage: uiImage)
+#endif
+	}
 
 	var body: some View {
 		ZStack {
 			Color.black.opacity(0.95)
 				.ignoresSafeArea()
 
-			Group {
-#if os(macOS)
-				if let imageData = imageData, let nsImage = NSImage(data: imageData) {
-					Image(nsImage: nsImage)
-						.resizable()
-						.scaledToFit()
-				} else {
-					Image(systemName: "photo")
-						.resizable()
-						.scaledToFit()
-						.foregroundStyle(.secondary)
-						.padding()
-				}
-#elseif os(iOS)
-				if let imageData = imageData, let uiImage = UIImage(data: imageData) {
-					Image(uiImage: uiImage)
-						.resizable()
-						.scaledToFit()
-				} else {
-					Image(systemName: "photo")
-						.resizable()
-						.scaledToFit()
-						.foregroundStyle(.secondary)
-						.padding()
-				}
-#endif
+			if let decodedImage {
+				ZoomableImage(image: decodedImage, scale: $scale, rotation: $rotation)
+					.padding()
+			} else {
+				Image(systemName: "photo")
+					.resizable()
+					.scaledToFit()
+					.foregroundStyle(.secondary)
+					.padding()
 			}
-			.padding()
 
 			VStack {
 				HStack {
@@ -212,11 +274,51 @@ struct LargeImageViewer: View {
 							.font(.system(size: 28, weight: .bold))
 							.foregroundStyle(.white.opacity(0.9))
 					}
+					.buttonStyle(.plain)
 				}
 				.padding()
 				Spacer()
+				if let decodedImage {
+					controlBar(image: decodedImage)
+				}
 			}
 		}
+#if os(macOS)
+		.frame(minWidth: 600, minHeight: 500)
+#endif
+	}
+
+	private func controlBar(image: Image) -> some View {
+		HStack(spacing: 22) {
+			Button { withAnimation(.snappy) { scale = max(1, scale / 1.5) } } label: {
+				Image(systemName: "minus.magnifyingglass")
+			}
+			.disabled(scale <= 1)
+			Button { withAnimation(.snappy) { scale = min(6, scale * 1.5) } } label: {
+				Image(systemName: "plus.magnifyingglass")
+			}
+			.disabled(scale >= 6)
+			Button { withAnimation(.snappy) { scale = 1; rotation = 0 } } label: {
+				Image(systemName: "arrow.up.left.and.down.right.magnifyingglass")
+			}
+			.disabled(scale == 1 && rotation == 0)
+			Button { withAnimation(.snappy) { rotation -= 90 } } label: {
+				Image(systemName: "rotate.left")
+			}
+			Button { withAnimation(.snappy) { rotation += 90 } } label: {
+				Image(systemName: "rotate.right")
+			}
+			ShareLink(item: image, preview: SharePreview("Image", image: image)) {
+				Image(systemName: "square.and.arrow.up")
+			}
+		}
+		.font(.title2)
+		.buttonStyle(.plain)
+		.foregroundStyle(.white)
+		.padding(.horizontal, 20)
+		.padding(.vertical, 10)
+		.background(.black.opacity(0.5), in: Capsule())
+		.padding(.bottom)
 	}
 }
 

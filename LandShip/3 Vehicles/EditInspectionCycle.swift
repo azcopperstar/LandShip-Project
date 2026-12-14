@@ -65,7 +65,7 @@ struct EditInspectionCycle: View {
 							.pickerStyle(.automatic)
 							.frame(maxWidth: .infinity, alignment: .trailing)
 						}
-						HStack { LabelDataTextview(label: "Performing Shop", data: $performingShop) }
+						HStack { LabelDataTextview(label: "Performing Shop", data: $performingShop, capitalizeWords: true) }
 					}
 				}
 

@@ -138,6 +138,7 @@ struct ServiceIntervalVehicleSection: View {
 			Text(vehicle.displayName)
 				.font(.subheadline)
 				.fontWeight(.semibold)
+				.foregroundStyle(.blue)
 			if vehicle.rows.isEmpty {
 				Text("No service intervals recorded.")
 					.font(.caption)

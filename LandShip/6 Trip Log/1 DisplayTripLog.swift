@@ -61,11 +61,20 @@ struct DisplayTripLog: View {
 	// re-querying SwiftData every time `unit(_:)` is called, which happens per visible row.
 	let prefsFunc: PrefsFunctions = PrefsFunctions()
 	@State private var unitStrings: [String] = Array(repeating: "", count: 13)
+	// Live view of the settings record so a units change in Settings refreshes the cached strings.
+	@Query private var settingsRecords: [Settings1]
+	private var liveUnitsSignature: String {
+		settingsRecords.first { $0.userName == "primary1" }.map {
+			[$0.unitVolumeFuel, $0.unitDistance, $0.unitSpeed].joined(separator: "|")
+		} ?? ""
+	}
 	private func loadUnits() {
 		unitStrings = prefsFunc.loadSettingsArray(context: modelContext, userName: "primary1")
 			?? Array(repeating: "", count: 13)
 	}
 	// Helper to read unit strings from the cached array
+	/// Distance unit name chosen in Settings (e.g. Miles, Kilometers), for labels
+	private var distanceName: String { functions.distanceName(unit(UnitIndex.distance)) }
 	private func unit(_ index: Int) -> String {
 		unitStrings[safe: index] ?? ""
 	}
@@ -191,6 +200,7 @@ struct DisplayTripLog: View {
                 // Load settings once and cache them for `unit(_:)` lookups in row rendering.
                 loadUnits()
             }
+            .onChange(of: liveUnitsSignature) { loadUnits() }
 						.safeAreaInset(edge: .top) {
 							PageTitle_Col2_NoPhoto(label: "TRAVEL LOGS")
 						}
@@ -355,7 +365,7 @@ struct DisplayTripLog: View {
 								Text("Sort: \(selectedSort.displayName)")
 							}
 							if totalMiles > 0 || totalFuel > 0 {
-								Text("Total Miles: \(totalMiles)\(unit(UnitIndex.distance)) · Total Fuel: \(fuelQuantityFormatted(totalFuel))\(unit(UnitIndex.fuel)) · Avg Economy: \(avgEconomy.formatted(.number.precision(.fractionLength(1)))) \(unit(UnitIndex.distance))/\(unit(UnitIndex.fuel))")
+								Text("Total \(distanceName): \(totalMiles)\(unit(UnitIndex.distance)) · Total Fuel: \(fuelQuantityFormatted(totalFuel))\(unit(UnitIndex.fuel)) · Avg Economy: \(avgEconomy.formatted(.number.precision(.fractionLength(1)))) \(unit(UnitIndex.distance))/\(unit(UnitIndex.fuel))")
 							}
 							if totalUnderwaySeconds > 0 {
 								Text("Time Underway: \(formattedDuration(totalUnderwaySeconds)) · Avg Speed: \(avgSpeed.formatted(.number.precision(.fractionLength(1)))) \(unit(UnitIndex.distance))/hr")
@@ -494,7 +504,7 @@ struct DisplayTripLog: View {
 	/// Creates a new `TripLog2` seeded from the most recent trip for the selected vehicle.
 	///
 	/// - Behavior: If seeding succeeds, odometer, engine hours, fuel level/quantity, location,
-	///   and towed vehicle status are carried forward. The new record is saved, selected, and
+	///   towed vehicle status and name, and trip group are carried forward. The new record is saved, selected, and
 	///   the view navigates to `EditTripLog` in editing mode.
 	private func addNewRecord() {
 		// Only allow creating a record when a specific vehicle is selected
@@ -503,11 +513,16 @@ struct DisplayTripLog: View {
 
 		let logName = DefaultTitle.make(section: "Travel Log", vehicleId: trackVehicleSelected, fallback: functions.formatDate_DDMMMyy_HHmm(date: Date()), context: modelContext)
 		var odometerStart: Int = 0
+		var odometerStartExact: Double = 0
 		var engHoursStart: Float = 0.0
 		var fuelStart: Float = 0.0
 		var fuelLevelStart: Float = 0.0
 		var locationStart: String = ""
+		var locationStartLat: Double? = nil
+		var locationStartLon: Double? = nil
 		var vehicleTowed: Bool = false
+		var vehicleIdTowed: String = ""
+		var tripGroup: String = ""
 		var defLevelStart: Float = 0.0
 		var defLevelStartFraction: String = ""
 
@@ -520,11 +535,16 @@ struct DisplayTripLog: View {
 			fetchDescriptor.fetchLimit = 1
 			if let last = try modelContext.fetch(fetchDescriptor).first {
 				odometerStart = last.odometerEnd
+				odometerStartExact = last.odometerEndValue
 				engHoursStart = last.engHoursEnd
 				fuelStart = last.fuelQuantityEnd
 				fuelLevelStart = last.fuelLevelEnd1
 				locationStart = last.locationEnd
+				locationStartLat = last.locationEndLat
+				locationStartLon = last.locationEndLon
 				vehicleTowed = last.vehicleTowed
+				vehicleIdTowed = last.vehicleTowed ? last.vehicleIdTowed : ""
+				tripGroup = last.tripGroup
 				defLevelStart = last.defLevelEnd1
 				defLevelStartFraction = last.defLevelEndFraction
 			}
@@ -563,7 +583,11 @@ struct DisplayTripLog: View {
 			fuelAdded6: 0.0,
 			locationStart: locationStart,
 			locationEnd: "",
+			locationStartLat: locationStartLat,
+			locationStartLon: locationStartLon,
 			vehicleTowed: vehicleTowed,
+			vehicleIdTowed: vehicleIdTowed,
+			tripGroup: tripGroup,
 			image1: nil,
 			image1Description: "",
 			image2: nil,
@@ -572,6 +596,7 @@ struct DisplayTripLog: View {
 			image3Description: ""
 		)
 
+		newRecord.odometerStartExact = odometerStartExact
 		modelContext.insert(newRecord)
 		do {
 			try modelContext.save()

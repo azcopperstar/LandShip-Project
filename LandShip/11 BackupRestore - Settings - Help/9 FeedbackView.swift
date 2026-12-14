@@ -159,7 +159,7 @@ struct FeedbackView: View {
 	private var replyCard: some View {
 		VStack(alignment: .leading, spacing: 8) {
 			SectionText(label: "HOW TO REACH YOU (OPTIONAL)")
-			LabelDataTextview(label: "Name:", data: $senderName, prompt: "Optional")
+			LabelDataTextview(label: "Name:", data: $senderName, prompt: "Optional", capitalizeWords: true)
 			LabelDataTextview(label: "Reply Email:", data: $replyEmail, prompt: "Only if different from the account you send from")
 #if os(iOS)
 				.keyboardType(.emailAddress)

@@ -44,11 +44,12 @@ extension DashboardView {
 				guard item.intervalMiles > 0 || item.intervalHours > 0 || item.intervalMonths > 0 else { continue }
 				let vId = item.vehicleId
 				guard !inactiveNames.contains(vId), let v = functions.loadVehicleDetails(context: modelContext, vehicleId: vId) else { continue }
-				let currentMiles = v.mileage
+				let actualCurrentMiles = v.mileage
 				let currentHours = v.engHours
 
 				var lastDate: Date? = nil
 				var lastMiles: Int = 0
+				var lastMilesVirtual: Int = 0
 				var lastHours: Float = 0.0
 				do {
 					let mxName = item.mxName
@@ -60,11 +61,12 @@ extension DashboardView {
 					if let rec = try modelContext.fetch(fdRec).first {
 						lastDate = rec.mxDate
 						lastMiles = rec.Miles
+						lastMilesVirtual = rec.milesVirtual
 						lastHours = rec.engHours
 					}
 				} catch {}
 
-				let milesSince = (lastMiles > 0 && currentMiles >= lastMiles) ? (currentMiles - lastMiles) : 0
+				let milesSince = item.odometerProgress(currentMiles: actualCurrentMiles, lastMiles: lastMiles, currentVirtual: v.mileageVirtual, lastVirtual: lastMilesVirtual).since
 				let hoursSince: Float = (lastHours > 0 && currentHours >= lastHours) ? (currentHours - lastHours) : 0
 
 				let remainingMilesRaw: Int? = (item.intervalMiles > 0) ? (item.intervalMiles - milesSince) : nil
@@ -308,7 +310,7 @@ private struct VehicleStatusRow: View {
 							.lineLimit(1)
 						Spacer()
 						if rec.miles > 0 {
-							Text("\(rec.miles) \(distanceUnit)")
+							Text("\(rec.miles.formatted()) \(distanceUnit)")
 								.font(.caption2)
 								.foregroundStyle(.secondary)
 						}
@@ -328,6 +330,9 @@ private struct VehicleStatusRow: View {
 
 struct NextDueRow: View {
 	let due: DashboardView.UpcomingDue
+	@Query(filter: #Predicate<Settings1> { $0.userName == "primary1" }) private var settingsFetched: [Settings1]
+	/// Distance unit chosen in Settings (e.g. mi, km)
+	private var distanceUnit: String { settingsFetched.first?.unitDistance ?? "" }
 
 	var isOverdue: Bool { due.score < 0.001 }
 
@@ -340,7 +345,8 @@ struct NextDueRow: View {
 	var remainingText: String {
 		var parts: [String] = []
 		if let rm = due.remainingMiles, due.intervalMiles > 0 {
-			parts.append(isOverdue ? "0 mi" : "\(rm) mi")
+			let unitText = distanceUnit.isEmpty ? "mi" : distanceUnit
+			parts.append(isOverdue ? "0 \(unitText)\(due.odometerSuffix)" : "\(rm) \(unitText)\(due.odometerSuffix)")
 		}
 		if let rh = due.remainingHours, due.intervalHours > 0 {
 			parts.append(isOverdue ? "0 hrs" : "\(Int(rh)) hrs")

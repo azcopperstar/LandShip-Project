@@ -79,7 +79,7 @@ struct EditComponentTimes: View {
 				CardView {
 					VStack {
 						SectionText(label: "COMPONENT")
-						HStack { LabelDataTextview(label: "Name", data: $componentName) }
+						HStack { LabelDataTextview(label: "Name", data: $componentName, capitalizeWords: true) }
 						HStack {
 							Text("Type")
 								.textLabelModified()
@@ -93,7 +93,7 @@ struct EditComponentTimes: View {
 							.frame(maxWidth: .infinity, alignment: .trailing)
 						}
 						if typeSelection == addNewTypeOption {
-							HStack { LabelDataTextview(label: "New Type Name", data: $customTypeText) }
+							HStack { LabelDataTextview(label: "New Type Name", data: $customTypeText, capitalizeWords: true) }
 						}
 					}
 				}
@@ -102,9 +102,9 @@ struct EditComponentTimes: View {
 				CardView {
 					VStack {
 						SectionText(label: "ENGINE DETAILS")
-						HStack { LabelDataTextview(label: "Make", data: $make) }
+						HStack { LabelDataTextview(label: "Make", data: $make, capitalizeWords: true) }
 						HStack { LabelDataTextview_Numberpad_Float(label: "Horsepower", data: $horsepower) }
-						HStack { LabelDataTextview(label: "Serial Number", data: $serialNumber) }
+						HStack { LabelDataTextview(label: "Serial Number", data: $serialNumber, uppercase: true) }
 					}
 				}
 				}

@@ -14,7 +14,15 @@ class CheckListItem {
 	var createdAt: Date = Date()
 	var updatedAt: Date = Date()
 	var checklistName: String = ""
-	var itemName: String = ""
+	var itemName: String = ""   // the challenge, e.g. "Park Brake"
+	// Response to the challenge (e.g. "SET"), the optional separator drawn between them
+	// (e.g. ":"), and independent colors (hex, "" = default) for challenge and response.
+	var itemResponse: String = ""
+	var itemSeparator: String = ""
+	var challengeColorHex: String = ""
+	var responseColorHex: String = ""
+	var challengeBold: Bool = false
+	var responseBold: Bool = false
 	var itemDescription: String = ""
 	var itemNotes: String = ""
 	var itemCompleted: Bool = false //
@@ -36,6 +44,12 @@ class CheckListItem {
         updatedAt: Date = Date(),
 				checklistName: String = "",
 				itemName: String = "",
+				itemResponse: String = "",
+				itemSeparator: String = "",
+				challengeColorHex: String = "",
+				responseColorHex: String = "",
+				challengeBold: Bool = false,
+				responseBold: Bool = false,
 				itemDescription: String = "",
 				itemNotes: String = "",
 				itemCompleted: Bool = false,
@@ -54,6 +68,12 @@ class CheckListItem {
         self.updatedAt = updatedAt
         self.checklistName = checklistName
 			self.itemName = itemName
+			self.itemResponse = itemResponse
+			self.itemSeparator = itemSeparator
+			self.challengeColorHex = challengeColorHex
+			self.responseColorHex = responseColorHex
+			self.challengeBold = challengeBold
+			self.responseBold = responseBold
         self.itemDescription = itemDescription
         self.itemNotes = itemNotes
         self.itemCompleted = itemCompleted
@@ -66,4 +86,25 @@ class CheckListItem {
 			self.hasSubItems = hasSubItems
 			self.subItemsSectionName = subItemsSectionName
     }
+}
+
+/// Text drawn between a checklist challenge and its response. Nothing when there is no
+/// response; a ":" hugs the challenge ("Park Brake: SET"), any other separator is spaced
+/// ("Park Brake - SET"), and no separator is just a space.
+func checklistSeparatorText(_ separator: String, response: String) -> String {
+	guard !response.isEmpty else { return "" }
+	if separator.isEmpty { return " " }
+	return separator == ":" ? ": " : " \(separator) "
+}
+
+/// Choices offered in the separator picker (empty string = none).
+let checklistSeparatorChoices: [(value: String, label: String)] = [
+	("", "None"), (":", "Colon ( : )"), ("-", "Hyphen ( - )"), ("–", "En Dash ( – )"), ("...", "Dots ( ... )"), ("→", "Arrow ( → )")
+]
+
+extension CheckListItem {
+	/// Challenge, separator and response as one plain string.
+	var challengeResponseText: String {
+		itemName + checklistSeparatorText(itemSeparator, response: itemResponse) + itemResponse
+	}
 }

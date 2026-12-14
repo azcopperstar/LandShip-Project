@@ -33,11 +33,11 @@ struct QuickAddVehicle: View {
 				CardView {
 					VStack {
 						SectionText(label: "\(Vertical.current.assetSingular.uppercased()) DETAILS")
-						HStack { LabelDataTextview(label: "Name", data: $name) }
+						HStack { LabelDataTextview(label: "Name", data: $name, capitalizeWords: true) }
 						HStack { LabelDataTextview_Numberpad_Int(label: "Year", data: $year) }
-						HStack { LabelDataTextview(label: "Manufacturer", data: $manufacturer) }
-						HStack { LabelDataTextview(label: "Model", data: $model) }
-						HStack { LabelDataTextview(label: Vertical.current.registrationLabel, data: $registration) }
+						HStack { LabelDataTextview(label: "Manufacturer", data: $manufacturer, capitalizeWords: true) }
+						HStack { LabelDataTextview(label: "Model", data: $model, capitalizeWords: true) }
+						HStack { LabelDataTextview(label: Vertical.current.registrationLabel, data: $registration, uppercase: true) }
 					}
 				}
 			}
